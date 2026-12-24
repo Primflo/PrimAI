@@ -1,29 +1,38 @@
-# PRIM Android
+# PRIM
 
-A separate Android-first version of PRIM, built with Flutter and designed around a local-first AI experience.
+PRIM is a local-first personal AI assistant. This repository is the **single multiplatform home** for PRIM's platform applications and shared engineering documentation.
 
-## Current status
+## Platform strategy
 
-This repository starts with the **interface foundation**. The chat screen, visual identity, responsive layout, and interactive message composer are being built before connecting the on-device inference engine.
+- **Android:** React Native + TypeScript, with a native on-device inference layer based on llama.cpp / `llama.rn`.
+- **Linux:** the existing Python / PySide6 desktop application remains a separate, untouched working installation. Its design and behavior are the reference for the Android experience. A repository-managed Linux app can be added under `apps/linux` after its source is safely backed up and reviewed.
+- **Future platforms:** additional apps can live under `apps/<platform>` without mixing platform-specific code.
 
-## Design direction
+## Product principles
 
-- Dark graphite interface with restrained neon-red accents
-- PRIM identity and animated HEART visual
-- Conversation-first layout with a compact model/status header
-- Message composer and attachment affordance
-- Dedicated entry points for chat history and model settings
+- Preserve PRIM's own interface and identity: dark graphite surfaces, neon-red accents, and the HEART orb.
+- Local-first inference with user-controlled GGUF model import and storage.
+- Keep model weights out of Git. Store model metadata, download configuration, and checksums instead.
+- Keep platform code isolated while sharing product specifications, design tokens, and documentation.
 
-## Planned architecture
+## Repository layout
 
-- Flutter UI and Android application shell
-- Local GGUF model management
-- llama.cpp-based on-device inference
-- Local conversation storage
-- Vision support after a compatible vision model/runtime is selected
+```text
+apps/
+  android/       React Native Android application
+  linux/         reserved for a reviewed desktop source copy
+  windows/       reserved for a future Windows app
+docs/
+  architecture/  platform and runtime decisions
+  design/        PRIM interface specifications
+```
 
-## Build
+The existing Flutter interface prototype is preserved on the `backup/flutter-android-interface` branch while the Android implementation moves to React Native.
 
-The Android GitHub Actions workflow will generate the Android platform project, analyze the Flutter source, and build a debug APK.
+## Development status
 
-The existing Linux desktop PRIM project is separate and is not modified by this repository.
+The Android React Native foundation is being prepared. Local inference, model management, persistent chat history, and vision support will be added in separate tested phases.
+
+## Model files
+
+Do not commit GGUF weights, projector files, or other large model binaries. During development, select a local model file on the device or use a documented model download source. Model licences must be checked independently of the app's code licence.
