@@ -2,6 +2,10 @@
 
 React Native + TypeScript interface foundation for PRIM.
 
+## Original Ubuntu HEART orb
+
+The Android chat screen now embeds the original Linux HEART renderer rather than a React Native approximation. The original `prim.html` and `dist/main.js` are kept under `android/app/src/main/assets/prim-heart/` and displayed through `react-native-webview`. Its WebGL2 renderer may still depend on the Android System WebView and GPU supporting the required WebGL2 float-render-target extension; this must be checked on real devices. The native Android project wrapper is still pending, so the asset path is prepared but the app is not yet an installable APK.
+
 ## Current scope
 
 - PRIM dark graphite and neon-red design tokens.
