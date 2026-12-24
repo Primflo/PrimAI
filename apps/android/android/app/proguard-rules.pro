@@ -1,0 +1,1 @@
+# PRIM Android ProGuard rules.

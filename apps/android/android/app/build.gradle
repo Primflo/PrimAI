@@ -1,0 +1,30 @@
+apply plugin: "com.android.application"
+apply plugin: "org.jetbrains.kotlin.android"
+apply plugin: "com.facebook.react"
+react { autolinkLibrariesWithApp() }
+def enableProguardInReleaseBuilds = false
+android {
+    ndkVersion rootProject.ext.ndkVersion
+    buildToolsVersion rootProject.ext.buildToolsVersion
+    compileSdk rootProject.ext.compileSdkVersion
+    namespace "com.primai"
+    defaultConfig {
+        applicationId "com.primai"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "0.1.0"
+    }
+    buildTypes {
+        debug { manifestPlaceholders = [usesCleartextTraffic: "true"] }
+        release {
+            manifestPlaceholders = [usesCleartextTraffic: "false"]
+            minifyEnabled enableProguardInReleaseBuilds
+            proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
+        }
+    }
+}
+dependencies {
+    implementation("com.facebook.react:react-android")
+    if (hermesEnabled.toBoolean()) implementation("com.facebook.react:hermes-android")
+}
