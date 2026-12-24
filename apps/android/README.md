@@ -1,39 +1,27 @@
 # PRIM Android
 
-React Native + TypeScript interface foundation for PRIM.
+React Native + TypeScript Android application. PRIM keeps its own interface and embeds the original Ubuntu HEART renderer from `android/app/src/main/assets/prim-heart/`.
 
-## Original Ubuntu HEART orb
+## Current implementation
 
-The Android chat screen now embeds the original Linux HEART renderer rather than a React Native approximation. The original `prim.html` and `dist/main.js` are kept under `android/app/src/main/assets/prim-heart/` and displayed through `react-native-webview`. Its WebGL2 renderer may still depend on the Android System WebView and GPU supporting the required WebGL2 float-render-target extension; this must be checked on real devices. The native Android project wrapper is still pending, so the asset path is prepared but the app is not yet an installable APK.
+- PRIM dark interface and original HEART WebGL renderer.
+- Initial local text-inference adapter using `llama.rn`.
+- GGUF model import into app-private storage.
+- CPU-first model loading with a conservative 2K context baseline.
+- No model weights are stored in Git.
 
-## Current scope
+## Current limitations
 
-- PRIM dark graphite and neon-red design tokens.
-- Chat interface shell with a pulsing HEART orb.
-- Local message composer and attachment affordance.
-- Chat, History, and Settings navigation surfaces.
-- Explicit placeholder state until the on-device inference engine is integrated.
+This is the first engine integration step, not OGAM feature parity. GPU offload, robust memory/device profiling, split GGUF models, model downloads/catalogue, projector linking, multimodal chat, streaming UI recovery, persistent conversations and other OGAM capabilities remain future work. Test on physical ARM64 devices before treating inference as production-ready.
 
 ## Development
 
-This directory contains the React Native application source and package configuration. The native Android project wrapper and llama.cpp runtime integration are separate implementation steps.
-
-Requirements:
-- Node.js 20.19.4 or newer.
-- Android Studio and Android SDK for device builds.
-
-Install dependencies:
+Requires Node.js 20.19.4+, Android SDK/NDK versions configured in the Gradle project, and Android Studio.
 
 ```sh
 npm install
-```
-
-Type-check:
-
-```sh
 npm run typecheck
+cd android && ./gradlew assembleDebug
 ```
 
-The chat composer currently provides interface behavior only. It does not generate AI responses until the local inference layer is connected.
-
-Do not add GGUF or mmproj model files to this repository.
+Never commit GGUF, mmproj, Whisper, embedding or image-generation model binaries.
