@@ -1,0 +1,517 @@
+import React, {useEffect, useRef, useState} from 'react';
+import {
+  Animated,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+
+import {colors, radius} from './src/theme';
+
+type Tab = 'chat' | 'history' | 'settings';
+type Message = {id: string; text: string; role: 'user' | 'assistant'};
+
+function HeartOrb() {
+  const pulse = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, {
+          toValue: 1,
+          duration: 1800,
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulse, {
+          toValue: 0,
+          duration: 1800,
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
+
+  const scale = pulse.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.96, 1.045],
+  });
+  const glowOpacity = pulse.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.22, 0.48],
+  });
+
+  return (
+    <View style={styles.orbStage} accessibilityLabel="PRIM HEART orb">
+      <Animated.View style={[styles.orbGlow, {opacity: glowOpacity, transform: [{scale}]}]} />
+      <View style={styles.orbRingOuter} />
+      <View style={styles.orbRingMiddle} />
+      <Animated.View style={[styles.orbCore, {transform: [{scale}]}]}>
+        <Text style={styles.orbHeart}>♥</Text>
+      </Animated.View>
+      <View style={styles.orbSpark} />
+    </View>
+  );
+}
+
+function BrandMark() {
+  return (
+    <View style={styles.brandRow}>
+      <View style={styles.brandIcon}>
+        <Text style={styles.brandLetter}>P</Text>
+      </View>
+      <View>
+        <Text style={styles.brandName}>PRIM</Text>
+        <Text style={styles.brandSubtitle}>PERSONAL AI</Text>
+      </View>
+    </View>
+  );
+}
+
+function StatusStrip({connected}: {connected: boolean}) {
+  return (
+    <View style={styles.statusStrip}>
+      <View style={[styles.statusDot, connected ? styles.dotReady : styles.dotIdle]} />
+      <Text style={styles.statusLabel}>{connected ? 'MODEL READY' : 'SYSTEM STANDBY'}</Text>
+      <View style={styles.statusSpacer} />
+      <Text style={styles.statusDetail}>{connected ? 'LOCAL ENGINE' : 'ENGINE NOT CONNECTED'}</Text>
+    </View>
+  );
+}
+
+function ChatBubble({message}: {message: Message}) {
+  const isUser = message.role === 'user';
+  return (
+    <View style={[styles.messageRow, isUser ? styles.messageRight : styles.messageLeft]}>
+      {!isUser && <Text style={styles.messageAvatar}>P</Text>}
+      <View style={[styles.bubble, isUser ? styles.userBubble : styles.assistantBubble]}>
+        <Text style={styles.bubbleText}>{message.text}</Text>
+      </View>
+    </View>
+  );
+}
+
+function ChatScreen({
+  messages,
+  onSend,
+  onAttach,
+}: {
+  messages: Message[];
+  onSend: (value: string) => void;
+  onAttach: () => void;
+}) {
+  const [draft, setDraft] = useState('');
+  const scroll = useRef<ScrollView>(null);
+
+  const send = () => {
+    const value = draft.trim();
+    if (!value) {
+      return;
+    }
+    onSend(value);
+    setDraft('');
+  };
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.chatScreen}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={8}>
+      <StatusStrip connected={false} />
+      {messages.length === 0 ? (
+        <ScrollView
+          contentContainerStyle={styles.welcomeScroll}
+          keyboardShouldPersistTaps="handled">
+          <HeartOrb />
+          <Text style={styles.heroTitle}>YOUR INTELLIGENCE.</Text>
+          <Text style={styles.heroAccent}>YOUR DEVICE. YOUR CONTROL.</Text>
+          <Text style={styles.heroDescription}>
+            A private AI workspace, designed to run locally on your device.
+          </Text>
+          <View style={styles.featureCard}>
+            <View style={styles.featureIcon}><Text style={styles.featureGlyph}>◈</Text></View>
+            <View style={styles.featureCopy}>
+              <Text style={styles.featureTitle}>Private conversations</Text>
+              <Text style={styles.featureText}>Your chats stay on your device.</Text>
+            </View>
+          </View>
+          <View style={styles.featureCard}>
+            <View style={styles.featureIcon}><Text style={styles.featureGlyph}>⌁</Text></View>
+            <View style={styles.featureCopy}>
+              <Text style={styles.featureTitle}>Offline intelligence</Text>
+              <Text style={styles.featureText}>Connect a local model when ready.</Text>
+            </View>
+          </View>
+        </ScrollView>
+      ) : (
+        <ScrollView
+          ref={scroll}
+          style={styles.messageList}
+          contentContainerStyle={styles.messageContent}
+          keyboardShouldPersistTaps="handled"
+          onContentSizeChange={() => scroll.current?.scrollToEnd({animated: true})}>
+          {messages.map(message => <ChatBubble key={message.id} message={message} />)}
+          <View style={styles.engineNotice}>
+            <Text style={styles.engineNoticeText}>
+              The local AI engine is not connected yet. Your message is shown in the interface only.
+            </Text>
+          </View>
+        </ScrollView>
+      )}
+      <View style={styles.composer}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Attach image"
+          onPress={onAttach}
+          style={({pressed}) => [styles.attachButton, pressed && styles.pressed]}>
+          <Text style={styles.attachGlyph}>＋</Text>
+        </Pressable>
+        <TextInput
+          value={draft}
+          onChangeText={setDraft}
+          placeholder="Message PRIM..."
+          placeholderTextColor={colors.muted}
+          multiline
+          maxLength={8000}
+          style={styles.input}
+          selectionColor={colors.red}
+          returnKeyType="default"
+          accessibilityLabel="Message PRIM"
+        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Send message"
+          onPress={send}
+          style={({pressed}) => [styles.sendButton, pressed && styles.sendPressed]}>
+          <Text style={styles.sendGlyph}>↑</Text>
+        </Pressable>
+      </View>
+      <Text style={styles.privacyLine}>LOCAL FIRST  ·  YOUR DATA STAYS ON YOUR DEVICE</Text>
+    </KeyboardAvoidingView>
+  );
+}
+
+function HistoryScreen() {
+  return (
+    <View style={styles.emptyPage}>
+      <View style={styles.emptyIcon}><Text style={styles.emptyGlyph}>◷</Text></View>
+      <Text style={styles.pageTitle}>CONVERSATION HISTORY</Text>
+      <Text style={styles.pageDescription}>
+        Your saved conversations will appear here once local chat storage is implemented.
+      </Text>
+      <View style={styles.comingSoon}><Text style={styles.comingSoonText}>COMING IN A LATER PHASE</Text></View>
+    </View>
+  );
+}
+
+function SettingsScreen() {
+  const rows = [
+    ['LOCAL MODEL', 'Model import and runtime controls'],
+    ['PRIVACY', 'On-device storage and permissions'],
+    ['APPEARANCE', 'PRIM dark interface'],
+    ['ABOUT PRIM', 'Version and open-source notices'],
+  ];
+  return (
+    <ScrollView contentContainerStyle={styles.settingsPage}>
+      <Text style={styles.pageTitle}>SETTINGS</Text>
+      <Text style={styles.pageDescription}>Configure your local PRIM workspace.</Text>
+      {rows.map(([title, subtitle]) => (
+        <View key={title} style={styles.settingRow}>
+          <View style={styles.settingCopy}>
+            <Text style={styles.settingTitle}>{title}</Text>
+            <Text style={styles.settingSubtitle}>{subtitle}</Text>
+          </View>
+          <Text style={styles.settingArrow}>›</Text>
+        </View>
+      ))}
+      <View style={styles.settingsFootnote}>
+        <Text style={styles.settingsFootnoteText}>MODEL CONTROLS WILL APPEAR WHEN THE ANDROID RUNTIME IS CONNECTED.</Text>
+      </View>
+    </ScrollView>
+  );
+}
+
+function TabButton({
+  label,
+  glyph,
+  active,
+  onPress,
+}: {
+  label: string;
+  glyph: string;
+  active: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityState={{selected: active}}
+      onPress={onPress}
+      style={({pressed}) => [styles.tabButton, pressed && styles.pressed]}>
+      <Text style={[styles.tabGlyph, active && styles.tabActive]}>{glyph}</Text>
+      <Text style={[styles.tabLabel, active && styles.tabActive]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export default function App() {
+  const [tab, setTab] = useState<Tab>('chat');
+  const [messages, setMessages] = useState<Message[]>([]);
+
+  const addMessage = (text: string) => {
+    setMessages(current => [
+      ...current,
+      {id: String(Date.now()), text, role: 'user'},
+    ]);
+  };
+
+  const attachNotice = () => {
+    // Image selection is intentionally deferred until the vision phase.
+    setMessages(current => [
+      ...current,
+      {
+        id: String(Date.now()),
+        text: 'Image attachments will be enabled with compatible vision-model support.',
+        role: 'assistant',
+      },
+    ]);
+    setTab('chat');
+  };
+
+  return (
+    <View style={styles.root}>
+      <StatusBar barStyle="light-content" backgroundColor={colors.background} />
+      <View style={styles.header}>
+        <BrandMark />
+        <View style={styles.headerRight}>
+          <View style={styles.offlinePill}>
+            <View style={styles.offlineDot} />
+            <Text style={styles.offlineText}>LOCAL</Text>
+          </View>
+        </View>
+      </View>
+      <View style={styles.body}>
+        {tab === 'chat' && (
+          <ChatScreen messages={messages} onSend={addMessage} onAttach={attachNotice} />
+        )}
+        {tab === 'history' && <HistoryScreen />}
+        {tab === 'settings' && <SettingsScreen />}
+      </View>
+      <View style={styles.bottomBar}>
+        <TabButton label="CHAT" glyph="⌂" active={tab === 'chat'} onPress={() => setTab('chat')} />
+        <TabButton label="HISTORY" glyph="◷" active={tab === 'history'} onPress={() => setTab('history')} />
+        <TabButton label="SETTINGS" glyph="⚙" active={tab === 'settings'} onPress={() => setTab('settings')} />
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {flex: 1, backgroundColor: colors.background},
+  header: {
+    minHeight: 70,
+    paddingHorizontal: 20,
+    paddingTop: Platform.OS === 'android' ? 8 : 12,
+    paddingBottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  brandRow: {flexDirection: 'row', alignItems: 'center', gap: 11},
+  brandIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#8D303A',
+    backgroundColor: '#241116',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  brandLetter: {color: colors.red, fontSize: 24, fontWeight: '900'},
+  brandName: {color: colors.text, fontSize: 16, fontWeight: '900', letterSpacing: 4},
+  brandSubtitle: {color: colors.muted, fontSize: 8, fontWeight: '700', letterSpacing: 2},
+  headerRight: {flexDirection: 'row', alignItems: 'center'},
+  offlinePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.pill,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+  },
+  offlineDot: {width: 6, height: 6, borderRadius: 3, backgroundColor: colors.green},
+  offlineText: {fontSize: 9, color: colors.muted, fontWeight: '800', letterSpacing: 1.2},
+  body: {flex: 1},
+  chatScreen: {flex: 1},
+  statusStrip: {
+    marginHorizontal: 16,
+    marginTop: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  statusDot: {width: 7, height: 7, borderRadius: 4, marginRight: 9},
+  dotReady: {backgroundColor: colors.green},
+  dotIdle: {backgroundColor: '#D9A441'},
+  statusLabel: {color: colors.text, fontSize: 9, fontWeight: '800', letterSpacing: 1},
+  statusSpacer: {flex: 1},
+  statusDetail: {color: colors.muted, fontSize: 8, fontWeight: '700', letterSpacing: 0.6},
+  welcomeScroll: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 23,
+    paddingTop: 22,
+    paddingBottom: 26,
+  },
+  orbStage: {width: 210, height: 210, alignItems: 'center', justifyContent: 'center', marginBottom: 9},
+  orbGlow: {
+    position: 'absolute',
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    backgroundColor: colors.red,
+  },
+  orbRingOuter: {
+    position: 'absolute',
+    width: 190,
+    height: 190,
+    borderRadius: 95,
+    borderWidth: 1,
+    borderColor: 'rgba(255,53,69,0.22)',
+  },
+  orbRingMiddle: {
+    position: 'absolute',
+    width: 151,
+    height: 151,
+    borderRadius: 76,
+    borderWidth: 1,
+    borderColor: 'rgba(255,80,94,0.48)',
+  },
+  orbCore: {
+    width: 103,
+    height: 103,
+    borderRadius: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#39151D',
+    borderWidth: 1,
+    borderColor: '#FF6572',
+    shadowColor: colors.red,
+    shadowOpacity: 0.7,
+    shadowRadius: 24,
+    shadowOffset: {width: 0, height: 0},
+    elevation: 12,
+  },
+  orbHeart: {color: '#FF6472', fontSize: 55, textShadowColor: colors.red, textShadowRadius: 15},
+  orbSpark: {
+    position: 'absolute',
+    top: 37,
+    right: 42,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#FFD0D4',
+  },
+  heroTitle: {color: colors.text, fontSize: 20, fontWeight: '900', letterSpacing: 2.1, textAlign: 'center'},
+  heroAccent: {color: colors.red, fontSize: 10, fontWeight: '800', letterSpacing: 1.8, marginTop: 7},
+  heroDescription: {color: colors.muted, fontSize: 12, lineHeight: 19, textAlign: 'center', marginTop: 14, marginBottom: 22, maxWidth: 280},
+  featureCard: {
+    width: '100%',
+    maxWidth: 390,
+    minHeight: 66,
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
+    marginTop: 8,
+  },
+  featureIcon: {width: 38, height: 38, borderRadius: 11, backgroundColor: '#291319', alignItems: 'center', justifyContent: 'center'},
+  featureGlyph: {color: colors.red, fontSize: 22},
+  featureCopy: {marginLeft: 12, flex: 1},
+  featureTitle: {color: colors.text, fontSize: 12, fontWeight: '800'},
+  featureText: {color: colors.muted, fontSize: 10, marginTop: 4},
+  messageList: {flex: 1},
+  messageContent: {paddingHorizontal: 16, paddingTop: 18, paddingBottom: 18},
+  messageRow: {flexDirection: 'row', alignItems: 'flex-end', marginBottom: 13, gap: 8},
+  messageLeft: {justifyContent: 'flex-start'},
+  messageRight: {justifyContent: 'flex-end'},
+  messageAvatar: {width: 27, height: 27, lineHeight: 27, textAlign: 'center', color: colors.red, backgroundColor: '#291319', borderRadius: 9, overflow: 'hidden', fontWeight: '900'},
+  bubble: {maxWidth: '84%', paddingHorizontal: 14, paddingVertical: 11, borderRadius: 16, borderWidth: 1},
+  userBubble: {backgroundColor: '#291319', borderColor: '#71303A', borderBottomRightRadius: 5},
+  assistantBubble: {backgroundColor: colors.surface, borderColor: colors.border, borderBottomLeftRadius: 5},
+  bubbleText: {color: colors.text, fontSize: 14, lineHeight: 20},
+  engineNotice: {alignSelf: 'center', maxWidth: 310, padding: 10, borderRadius: 10, backgroundColor: '#17171A', borderWidth: 1, borderColor: colors.border, marginTop: 6},
+  engineNoticeText: {color: colors.muted, fontSize: 10, lineHeight: 15, textAlign: 'center'},
+  composer: {
+    marginHorizontal: 14,
+    marginTop: 8,
+    padding: 7,
+    minHeight: 58,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    borderRadius: 19,
+    borderWidth: 1,
+    borderColor: '#34303A',
+    backgroundColor: colors.surface,
+  },
+  attachButton: {width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 13},
+  attachGlyph: {color: colors.muted, fontSize: 28, lineHeight: 32, fontWeight: '300'},
+  input: {flex: 1, color: colors.text, fontSize: 14, lineHeight: 20, maxHeight: 112, paddingTop: 11, paddingBottom: 9, paddingHorizontal: 5},
+  sendButton: {width: 43, height: 43, borderRadius: 14, backgroundColor: colors.red, alignItems: 'center', justifyContent: 'center', marginLeft: 6},
+  sendPressed: {backgroundColor: '#D92C3B', opacity: 0.85},
+  sendGlyph: {color: '#FFFFFF', fontSize: 27, lineHeight: 31, fontWeight: '700'},
+  pressed: {opacity: 0.68},
+  privacyLine: {color: '#6F7480', fontSize: 8, letterSpacing: 1.15, textAlign: 'center', paddingTop: 10, paddingBottom: 9},
+  bottomBar: {
+    minHeight: 66,
+    paddingBottom: Platform.OS === 'android' ? 5 : 15,
+    paddingTop: 7,
+    paddingHorizontal: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  tabButton: {minWidth: 75, alignItems: 'center', justifyContent: 'center', paddingVertical: 3},
+  tabGlyph: {color: colors.muted, fontSize: 19, marginBottom: 3},
+  tabLabel: {color: colors.muted, fontSize: 8, fontWeight: '800', letterSpacing: 1},
+  tabActive: {color: colors.red},
+  emptyPage: {flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 30},
+  emptyIcon: {width: 68, height: 68, borderRadius: 22, borderWidth: 1, borderColor: '#71303A', backgroundColor: '#241116', alignItems: 'center', justifyContent: 'center', marginBottom: 22},
+  emptyGlyph: {color: colors.red, fontSize: 34},
+  pageTitle: {color: colors.text, fontSize: 17, fontWeight: '900', letterSpacing: 1.6, textAlign: 'center'},
+  pageDescription: {color: colors.muted, fontSize: 12, lineHeight: 19, textAlign: 'center', marginTop: 10, maxWidth: 300},
+  comingSoon: {marginTop: 22, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, paddingVertical: 9},
+  comingSoonText: {color: colors.red, fontSize: 9, fontWeight: '800', letterSpacing: 1},
+  settingsPage: {paddingHorizontal: 18, paddingTop: 27, paddingBottom: 30},
+  settingRow: {minHeight: 72, paddingHorizontal: 14, marginTop: 10, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center'},
+  settingCopy: {flex: 1},
+  settingTitle: {color: colors.text, fontSize: 11, fontWeight: '900', letterSpacing: 0.8},
+  settingSubtitle: {color: colors.muted, fontSize: 10, marginTop: 5},
+  settingArrow: {color: colors.muted, fontSize: 25, paddingLeft: 12},
+  settingsFootnote: {marginTop: 22, padding: 13, borderRadius: 12, backgroundColor: '#17171A'},
+  settingsFootnoteText: {color: colors.muted, fontSize: 9, lineHeight: 15, letterSpacing: 0.7, textAlign: 'center'},
+});
