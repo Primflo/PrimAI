@@ -1,4 +1,4 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {
   Animated,
   KeyboardAvoidingView,
@@ -13,50 +13,37 @@ import {
 } from 'react-native';
 
 import {colors, radius} from './src/theme';
+import WebView from 'react-native-webview';
 
 type Tab = 'chat' | 'history' | 'settings';
 type Message = {id: string; text: string; role: 'user' | 'assistant'};
 
 function HeartOrb() {
-  const pulse = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, {
-          toValue: 1,
-          duration: 1800,
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulse, {
-          toValue: 0,
-          duration: 1800,
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [pulse]);
-
-  const scale = pulse.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.96, 1.045],
-  });
-  const glowOpacity = pulse.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.22, 0.48],
-  });
-
+  const [failed, setFailed] = useState(false);
   return (
-    <View style={styles.orbStage} accessibilityLabel="PRIM HEART orb">
-      <Animated.View style={[styles.orbGlow, {opacity: glowOpacity, transform: [{scale}]}]} />
-      <View style={styles.orbRingOuter} />
-      <View style={styles.orbRingMiddle} />
-      <Animated.View style={[styles.orbCore, {transform: [{scale}]}]}>
-        <Text style={styles.orbHeart}>♥</Text>
-      </Animated.View>
-      <View style={styles.orbSpark} />
+    <View style={styles.orbStage} accessibilityLabel="PRIM original animated HEART orb">
+      {!failed ? (
+        <WebView
+          source={{uri: 'file:///android_asset/prim-heart/prim.html'}}
+          originWhitelist={['*']}
+          javaScriptEnabled
+          domStorageEnabled
+          allowFileAccess
+          allowFileAccessFromFileURLs
+          allowUniversalAccessFromFileURLs
+          androidLayerType="hardware"
+          scrollEnabled={false}
+          bounces={false}
+          overScrollMode="never"
+          style={styles.orbWebView}
+          containerStyle={styles.orbWebView}
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <View style={styles.orbFallback}>
+          <Text style={styles.orbFallbackText}>HEART ORB UNAVAILABLE</Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -381,7 +368,10 @@ const styles = StyleSheet.create({
     paddingTop: 22,
     paddingBottom: 26,
   },
-  orbStage: {width: 210, height: 210, alignItems: 'center', justifyContent: 'center', marginBottom: 9},
+  orbStage: {width: 230, height: 230, alignItems: 'center', justifyContent: 'center', marginBottom: 9, overflow: 'hidden'},
+  orbWebView: {width: 230, height: 230, backgroundColor: 'transparent'},
+  orbFallback: {width: 190, height: 190, borderRadius: 95, borderWidth: 1, borderColor: colors.red, alignItems: 'center', justifyContent: 'center'},
+  orbFallbackText: {color: colors.red, fontSize: 9, fontWeight: '800', letterSpacing: 1},
   orbGlow: {
     position: 'absolute',
     width: 150,
