@@ -1,0 +1,34 @@
+name: PRIM Android interface checks
+
+on:
+  push:
+    branches:
+      - android/react-native-foundation
+    paths:
+      - "apps/android/**"
+      - ".github/workflows/android-rn-interface.yml"
+  pull_request:
+    paths:
+      - "apps/android/**"
+      - ".github/workflows/android-rn-interface.yml"
+
+jobs:
+  typecheck:
+    name: TypeScript interface check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/android/package.json
+      - name: Install dependencies
+        run: npm install
+      - name: TypeScript check
+        run: npm run typecheck
