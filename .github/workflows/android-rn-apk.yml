@@ -1,7 +1,7 @@
 name: PRIM React Native Android APK
 on:
   push:
-    branches: [android/react-native-foundation, android/complete-feature-port]
+    branches: [android/react-native-foundation]
     paths: ["apps/android/**", ".github/workflows/android-rn-apk.yml"]
   pull_request:
     paths: ["apps/android/**", ".github/workflows/android-rn-apk.yml"]

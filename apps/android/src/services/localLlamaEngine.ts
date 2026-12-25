@@ -15,13 +15,14 @@ class LocalLlamaEngine {
 
   async load(modelPath: string): Promise<void> {
     if (!modelPath.toLowerCase().endsWith('.gguf')) throw new Error('Choose a GGUF model file.');
-    if (this.context && this.modelPath === modelPath) return;
+    const normalizedPath = modelPath.startsWith('file://') ? modelPath : `file://${modelPath}`;
+    if (this.context && this.modelPath === normalizedPath) return;
     if (this.operation) await this.operation;
     this.status = 'loading';
     const work = (async () => {
       if (this.context) await this.unload();
       const ctx = await initLlama({
-        model: modelPath,
+        model: modelPath.startsWith('file://') ? modelPath : `file://${modelPath}`,
         n_ctx: 2048,
         n_batch: 256,
         n_threads: 4,
@@ -29,7 +30,7 @@ class LocalLlamaEngine {
         use_mmap: true,
       });
       this.context = ctx;
-      this.modelPath = modelPath;
+      this.modelPath = normalizedPath;
       this.status = 'ready';
     })();
     this.operation = work;
