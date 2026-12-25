@@ -33,14 +33,23 @@ class LocalLlamaEngine {
       });
       this.context = ctx;
       this.modelPath = normalizedPath;
-      this.projectorPath = normalizedProjector;
-      if (normalizedProjector) {
-        const multimodal = ctx as LlamaContext & {initMultimodal?: (options: {path: string; use_gpu?: boolean}) => Promise<boolean>};
-        if (!multimodal.initMultimodal) throw new Error('This llama.rn build does not expose multimodal initialization.');
-        const initialized = await multimodal.initMultimodal({path: normalizedProjector, use_gpu: false});
-        if (!initialized) throw new Error('Vision projector initialization failed. Check that it matches the selected GGUF model.');
+      this.projectorPath = null;
+      try {
+        if (normalizedProjector) {
+          const multimodal = ctx as LlamaContext & {initMultimodal?: (options: {path: string; use_gpu?: boolean}) => Promise<boolean>};
+          if (!multimodal.initMultimodal) throw new Error('This llama.rn build does not expose multimodal initialization.');
+          const initialized = await multimodal.initMultimodal({path: normalizedProjector, use_gpu: false});
+          if (!initialized) throw new Error('Vision projector initialization failed. Check that it matches the selected GGUF model.');
+          this.projectorPath = normalizedProjector;
+        }
+        this.status = 'ready';
+      } catch (error) {
+        this.context = null;
+        this.modelPath = null;
+        this.projectorPath = null;
+        await ctx.release().catch(() => {});
+        throw error;
       }
-      this.status = 'ready';
     })();
     this.operation = work;
     try { await work; }
