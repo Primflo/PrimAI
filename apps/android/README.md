@@ -11,11 +11,12 @@ React Native + TypeScript Android application. PRIM keeps its own interface and 
 - Device capability summary and conservative context/thread recommendations.
 - Offline audio-file transcription through imported Whisper models.
 - Markdown rendering for assistant responses.
-- App-private storage for imported models and conversations.
+- Persistent generation controls for temperature, top-p and maximum response tokens.
+- App-private storage for imported models, conversations and generation preferences.
 
 ## Still required before feature-complete
 
-This branch is an active port, not yet full OGAM parity. The following require implementation and verification: image/vision input with projector pairing; document import, extraction and local retrieval; live microphone recording and dictation; robust model catalog/download management; configurable generation controls; tool calling; project/persona management; optional remote OpenAI-compatible providers with secure credential storage; image generation; network/MCP integrations; accessibility and responsive layout validation; and automated/runtime tests across physical Android devices.
+This branch is an active port, not yet full OGAM parity. The following require implementation and verification: image/vision input with projector pairing; document import, extraction and local retrieval; live microphone recording and dictation; robust model catalog/download management; tool calling; project/persona management; optional remote OpenAI-compatible providers with secure credential storage; image generation; network/MCP integrations; accessibility and responsive layout validation; and automated/runtime tests across physical Android devices.
 
 Do not represent unsupported controls as working features. PDF extraction needs a native Android implementation before PDFs can be indexed. Do not commit GGUF, mmproj, Whisper, embedding or image-generation model binaries.
 

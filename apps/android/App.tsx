@@ -21,6 +21,7 @@ import {getDeviceCapabilities, formatBytes, type DeviceCapabilities} from './src
 import {localLlamaEngine, type EngineStatus, type PrimChatMessage} from './src/services/localLlamaEngine';
 import {loadConversations, saveConversation, deleteConversation, type StoredConversation} from './src/services/conversationStore';
 import {getSavedWhisperModelPath, importWhisperModel, importAudioForTranscription, transcribeAudioFile} from './src/services/whisperService';
+import {loadGenerationSettings, saveGenerationSettings, DEFAULT_GENERATION_SETTINGS, type GenerationSettings} from './src/services/generationSettings';
 
 type Tab = 'chat' | 'history' | 'settings';
 type Message = {id: string; text: string; role: 'user' | 'assistant'};
@@ -236,12 +237,14 @@ function HistoryScreen({conversations, onOpen, onNew, onDelete}: {
   );
 }
 
-function SettingsScreen({modelPath, engineStatus, busy, onImport, onLoad, onUnload, whisperModelPath, voiceBusy, onImportWhisper, models, onSelectModel, onDeleteModel, device}: {
+function SettingsScreen({modelPath, engineStatus, busy, onImport, onLoad, onUnload, whisperModelPath, voiceBusy, onImportWhisper, models, onSelectModel, onDeleteModel, device, generationSettings, onAdjustGeneration}: {
   modelPath: string | null; engineStatus: EngineStatus; busy: boolean;
   onImport: () => void; onLoad: () => void; onUnload: () => void;
   whisperModelPath: string | null; voiceBusy: boolean; onImportWhisper: () => void;
   models: LocalModel[]; onSelectModel: (path: string) => void; onDeleteModel: (path: string) => void;
   device: DeviceCapabilities | null;
+  generationSettings: GenerationSettings;
+  onAdjustGeneration: (key: keyof GenerationSettings, delta: number) => void;
 }) {
   const status = engineStatus === 'ready' ? 'MODEL READY' : engineStatus === 'loading' ? 'LOADING MODEL…' : engineStatus === 'generating' ? 'GENERATING' : engineStatus === 'error' ? 'ENGINE ERROR' : 'NO MODEL LOADED';
   return <ScrollView contentContainerStyle={styles.settingsPage}>
@@ -289,6 +292,37 @@ function SettingsScreen({modelPath, engineStatus, busy, onImport, onLoad, onUnlo
       </Pressable>
       <Text style={styles.settingHelp}>Transcribes selected audio files locally. Live microphone recording is not enabled yet.</Text>
     </View>
+    <View style={styles.settingPanel}>
+      <Text style={styles.settingTitle}>GENERATION</Text>
+      <Text style={styles.settingHelp}>These controls change local model sampling for new replies. Changes are saved on this device.</Text>
+      <View style={styles.preferenceRow}>
+        <View style={styles.preferenceCopy}>
+          <Text style={styles.settingTitle}>TEMPERATURE</Text>
+          <Text style={styles.settingSubtitle}>Creativity · {generationSettings.temperature.toFixed(1)}</Text>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Lower temperature" onPress={() => onAdjustGeneration('temperature', -0.1)} style={styles.preferenceButton}><Text style={styles.preferenceButtonText}>−</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Raise temperature" onPress={() => onAdjustGeneration('temperature', 0.1)} style={styles.preferenceButton}><Text style={styles.preferenceButtonText}>＋</Text></Pressable>
+      </View>
+      <View style={styles.preferenceRow}>
+        <View style={styles.preferenceCopy}>
+          <Text style={styles.settingTitle}>TOP P</Text>
+          <Text style={styles.settingSubtitle}>Sampling range · {generationSettings.topP.toFixed(2)}</Text>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Lower top P" onPress={() => onAdjustGeneration('topP', -0.05)} style={styles.preferenceButton}><Text style={styles.preferenceButtonText}>−</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Raise top P" onPress={() => onAdjustGeneration('topP', 0.05)} style={styles.preferenceButton}><Text style={styles.preferenceButtonText}>＋</Text></Pressable>
+      </View>
+      <View style={styles.preferenceRow}>
+        <View style={styles.preferenceCopy}>
+          <Text style={styles.settingTitle}>MAX RESPONSE TOKENS</Text>
+          <Text style={styles.settingSubtitle}>Response length · {generationSettings.maxTokens}</Text>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Shorter responses" onPress={() => onAdjustGeneration('maxTokens', -64)} style={styles.preferenceButton}><Text style={styles.preferenceButtonText}>−</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Longer responses" onPress={() => onAdjustGeneration('maxTokens', 64)} style={styles.preferenceButton}><Text style={styles.preferenceButtonText}>＋</Text></Pressable>
+      </View>
+      <Pressable onPress={() => { onAdjustGeneration('temperature', DEFAULT_GENERATION_SETTINGS.temperature - generationSettings.temperature); onAdjustGeneration('topP', DEFAULT_GENERATION_SETTINGS.topP - generationSettings.topP); onAdjustGeneration('maxTokens', DEFAULT_GENERATION_SETTINGS.maxTokens - generationSettings.maxTokens); }} style={[styles.settingAction, styles.secondaryAction]}>
+        <Text style={styles.settingActionText}>RESET GENERATION DEFAULTS</Text>
+      </Pressable>
+    </View>
     <View style={styles.settingPanel}><Text style={styles.settingTitle}>PRIVACY</Text><Text style={styles.settingSubtitle}>Model files are kept in app-private storage. Uninstalling PRIM may remove local data.</Text></View>
     <View style={styles.settingPanel}><Text style={styles.settingTitle}>APPEARANCE</Text><Text style={styles.settingSubtitle}>Graphite interface with neon-red accents. Additional appearance controls are not implemented yet.</Text></View>
     <View style={styles.settingPanel}><Text style={styles.settingTitle}>ABOUT PRIM</Text><Text style={styles.settingSubtitle}>PRITAM · Android foundation · Version 0.1.2</Text></View>
@@ -332,6 +366,7 @@ export default function App() {
   const [device, setDevice] = useState<DeviceCapabilities | null>(null);
   const [engineStatus, setEngineStatus] = useState<EngineStatus>('unloaded');
   const [busy, setBusy] = useState(false);
+  const [generationSettings, setGenerationSettings] = useState<GenerationSettings>(DEFAULT_GENERATION_SETTINGS);
 
   useEffect(() => {
     getSavedModelPath().then(setModelPath).catch(() => {});
@@ -339,6 +374,7 @@ export default function App() {
     getDeviceCapabilities().then(setDevice).catch(() => {});
     getSavedWhisperModelPath().then(setWhisperModelPath).catch(() => {});
     loadConversations().then(setConversations).catch(() => {});
+    loadGenerationSettings().then(setGenerationSettings).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -396,6 +432,17 @@ export default function App() {
     catch (e) { Alert.alert('Unload failed', e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   };
+  const adjustGeneration = (key: keyof GenerationSettings, delta: number) => {
+    setGenerationSettings(current => {
+      const next = {...current, [key]: key === 'maxTokens'
+        ? Math.min(2048, Math.max(64, current.maxTokens + delta))
+        : key === 'temperature'
+          ? Math.min(1.5, Math.max(0, Math.round((current.temperature + delta) * 10) / 10))
+          : Math.min(1, Math.max(0.1, Math.round((current.topP + delta) * 100) / 100))};
+      saveGenerationSettings(next).catch(error => Alert.alert('Settings not saved', String(error)));
+      return next;
+    });
+  };
   const sendMessage = async (value: string) => {
     setVoiceDraft('');
     if (engineStatus !== 'ready') { Alert.alert('No model loaded', 'Import a GGUF model in Settings and load it before chatting.'); return; }
@@ -419,7 +466,11 @@ export default function App() {
     setEngineStatus('generating');
     const history: PrimChatMessage[] = [...messages, user].map(m => ({role: m.role, content: m.text}));
     try {
-      await localLlamaEngine.generate(history, token => setMessages(current => current.map(m => m.id === assistantId ? {...m, text: m.text + token} : m)));
+      await localLlamaEngine.generate(
+        history,
+        token => setMessages(current => current.map(m => m.id === assistantId ? {...m, text: m.text + token} : m)),
+        generationSettings,
+      );
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e);
       setMessages(current => current.map(m => m.id === assistantId ? {...m, text: 'Generation failed: ' + reason} : m));
@@ -495,7 +546,7 @@ export default function App() {
     <View style={styles.body}>
       {tab === 'chat' && <ChatScreen messages={messages} onSend={sendMessage} onAttach={attachNotice} connected={engineStatus === 'ready' || engineStatus === 'generating'} generating={engineStatus === 'generating'} onStop={stopGeneration} voiceDraft={voiceDraft}/>}
       {tab === 'history' && <HistoryScreen conversations={conversations} onOpen={openConversation} onNew={startNewConversation} onDelete={removeConversation}/>}
-      {tab === 'settings' && <SettingsScreen modelPath={modelPath} engineStatus={engineStatus} busy={busy} onImport={importModel} onLoad={loadModel} onUnload={unloadModel} whisperModelPath={whisperModelPath} voiceBusy={voiceBusy} onImportWhisper={importVoiceModel} models={models} onSelectModel={selectModel} onDeleteModel={removeModel} device={device}/>}
+      {tab === 'settings' && <SettingsScreen modelPath={modelPath} engineStatus={engineStatus} busy={busy} onImport={importModel} onLoad={loadModel} onUnload={unloadModel} whisperModelPath={whisperModelPath} voiceBusy={voiceBusy} onImportWhisper={importVoiceModel} models={models} onSelectModel={selectModel} onDeleteModel={removeModel} device={device} generationSettings={generationSettings} onAdjustGeneration={adjustGeneration}/>}
     </View>
     <View style={styles.bottomBar}>
       <TabButton label="CHAT" glyph="⌂" active={tab === 'chat'} onPress={() => setTab('chat')}/>
@@ -725,6 +776,10 @@ const styles = StyleSheet.create({
   secondaryAction: {backgroundColor: colors.surfaceRaised, borderColor: colors.border},
   settingActionText: {color: colors.red, fontSize: 10, fontWeight: '900', letterSpacing: 1},
   settingHelp: {color: colors.muted, fontSize: 10, lineHeight: 15, marginTop: 12},
+  preferenceRow: {minHeight: 56, flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: colors.border, marginTop: 10, paddingTop: 9},
+  preferenceCopy: {flex: 1},
+  preferenceButton: {width: 38, height: 36, borderRadius: 10, borderWidth: 1, borderColor: '#71303A', backgroundColor: '#291319', alignItems: 'center', justifyContent: 'center', marginLeft: 8},
+  preferenceButtonText: {color: colors.red, fontSize: 20, fontWeight: '800'},
   actionDisabled: {opacity: 0.55},
   settingRow: {minHeight: 72, paddingHorizontal: 14, marginTop: 10, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center'},
   settingCopy: {flex: 1},

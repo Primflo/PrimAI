@@ -42,7 +42,7 @@ class LocalLlamaEngine {
   async generate(
     messages: PrimChatMessage[],
     onToken: (text: string) => void,
-    maxTokens = 512,
+    options: {temperature: number; topP: number; maxTokens: number},
   ): Promise<string> {
     const ctx = this.context;
     if (!ctx) throw new Error('Import and load a GGUF model in Settings first.');
@@ -52,7 +52,7 @@ class LocalLlamaEngine {
     let accumulated = '';
     try {
       const result = await ctx.completion(
-        {messages, n_predict: maxTokens, temperature: 0.7, top_p: 0.8},
+        {messages, n_predict: options.maxTokens, temperature: options.temperature, top_p: options.topP},
         (data: {token?: string; content?: string}) => {
           if (this.stopRequested) return;
           const delta = data.content ?? data.token ?? '';
