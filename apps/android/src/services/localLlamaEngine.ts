@@ -15,6 +15,8 @@ class LocalLlamaEngine {
   private status: EngineStatus = 'unloaded';
   private operation: Promise<unknown> | null = null;
   private stopRequested = false;
+  private generationSequence = 0;
+  private activeGeneration: number | null = null;
 
   getStatus(): EngineStatus { return this.status; }
   getLoadedModelPath(): string | null { return this.modelPath; }
@@ -88,6 +90,8 @@ class LocalLlamaEngine {
     const ctx = this.context;
     if (!ctx) throw new Error('Import and load a GGUF model in Settings first.');
     if (this.status === 'generating') throw new Error('PRIM is already generating a response.');
+    const generation = ++this.generationSequence;
+    this.activeGeneration = generation;
     this.stopRequested = false;
     this.status = 'generating';
     let accumulated = '';
@@ -104,21 +108,26 @@ class LocalLlamaEngine {
       const result = await multimodalContext.completion(
         {messages, n_predict: options.maxTokens, temperature: options.temperature, top_p: options.topP},
         (data: {token?: string; content?: string}) => {
-          if (this.stopRequested) return;
+          if (this.stopRequested || this.activeGeneration !== generation) return;
           const delta = data.content ?? data.token ?? '';
           if (delta) { accumulated += delta; onToken(delta); }
         },
       );
-      return (result?.text || accumulated).trim();
+      return (this.stopRequested ? accumulated : (result?.text || accumulated)).trim();
+    } catch (error) {
+      if (this.stopRequested) return accumulated.trim();
+      throw error;
     } finally {
+      if (this.activeGeneration === generation) this.activeGeneration = null;
       this.status = this.context ? 'ready' : 'unloaded';
     }
   }
 
   async stop(): Promise<void> {
     this.stopRequested = true;
-    if (this.context && this.status === 'generating') {
-      await this.context.stopCompletion();
+    const ctx = this.context;
+    if (ctx && this.status === 'generating') {
+      await ctx.stopCompletion();
     }
   }
 
