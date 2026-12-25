@@ -11,13 +11,14 @@ class LocalLlamaEngine {
   private context: LlamaContext | null = null;
   private modelPath: string | null = null;
   private projectorPath: string | null = null;
+  private visionEnabled = false;
   private status: EngineStatus = 'unloaded';
   private operation: Promise<unknown> | null = null;
   private stopRequested = false;
 
   getStatus(): EngineStatus { return this.status; }
   getLoadedModelPath(): string | null { return this.modelPath; }
-  isVisionReady(): boolean { return !!this.context && !!this.projectorPath; }
+  isVisionReady(): boolean { return !!this.context && !!this.projectorPath && this.visionEnabled; }
 
   async load(modelPath: string, projectorPath: string | null = null): Promise<void> {
     if (!modelPath.toLowerCase().endsWith('.gguf')) throw new Error('Choose a GGUF model file.');
@@ -40,19 +41,33 @@ class LocalLlamaEngine {
       this.context = ctx;
       this.modelPath = normalizedPath;
       this.projectorPath = null;
+      this.visionEnabled = false;
       try {
         if (normalizedProjector) {
-          const multimodal = ctx as LlamaContext & {initMultimodal?: (options: {path: string; use_gpu?: boolean}) => Promise<boolean>};
-          if (!multimodal.initMultimodal) throw new Error('This llama.rn build does not expose multimodal initialization.');
+          const multimodal = ctx as LlamaContext & {
+            initMultimodal?: (options: {path: string; use_gpu?: boolean}) => Promise<boolean>;
+            isMultimodalEnabled?: () => Promise<boolean>;
+            getMultimodalSupport?: () => Promise<{vision: boolean; audio: boolean}>;
+          };
+          if (!multimodal.initMultimodal || !multimodal.isMultimodalEnabled || !multimodal.getMultimodalSupport) {
+            throw new Error('This llama.rn build does not expose the required multimodal capability checks.');
+          }
           const initialized = await multimodal.initMultimodal({path: normalizedProjector, use_gpu: false});
           if (!initialized) throw new Error('Vision projector initialization failed. Check that it matches the selected GGUF model.');
+          const enabled = await multimodal.isMultimodalEnabled();
+          const support = await multimodal.getMultimodalSupport();
+          if (!enabled || !support.vision) {
+            throw new Error('The projector initialized, but this model/runtime does not report image-vision support. Check the model and matching mmproj file.');
+          }
           this.projectorPath = normalizedProjector;
+          this.visionEnabled = true;
         }
         this.status = 'ready';
       } catch (error) {
         this.context = null;
         this.modelPath = null;
         this.projectorPath = null;
+        this.visionEnabled = false;
         const failedMultimodal = ctx as LlamaContext & {releaseMultimodal?: () => Promise<void>};
         if (failedMultimodal.releaseMultimodal) await failedMultimodal.releaseMultimodal().catch(() => {});
         await ctx.release().catch(() => {});
@@ -80,7 +95,7 @@ class LocalLlamaEngine {
       const containsImage = messages.some(message =>
         Array.isArray(message.content) && message.content.some(part => part.type === 'image_url'),
       );
-      if (containsImage && !this.projectorPath) {
+      if (containsImage && !this.isVisionReady()) {
         throw new Error('Image questions require a compatible vision GGUF model and its matching mmproj projector. Import both in Settings, then load them together.');
       }
       const multimodalContext = ctx as LlamaContext & {
@@ -114,6 +129,7 @@ class LocalLlamaEngine {
     this.context = null;
     this.modelPath = null;
     this.projectorPath = null;
+    this.visionEnabled = false;
     this.status = 'unloaded';
     const multimodal = ctx as LlamaContext & {releaseMultimodal?: () => Promise<void>};
     if (multimodal.releaseMultimodal) await multimodal.releaseMultimodal().catch(() => {});

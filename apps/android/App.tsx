@@ -449,6 +449,12 @@ export default function App() {
   };
   const selectModel = async (path: string) => {
     try {
+      const loadedPath = localLlamaEngine.getLoadedModelPath();
+      const normalizedPath = path.startsWith('file://') ? path : `file://${path}`;
+      if (loadedPath && loadedPath !== normalizedPath) {
+        await localLlamaEngine.unload();
+        setEngineStatus('unloaded');
+      }
       await setActiveModelPath(path);
       setModelPath(path);
     } catch (error) {
@@ -490,7 +496,14 @@ export default function App() {
     try {
       setBusy(true);
       const item = await importVisionProjector();
-      if (item) { setProjectorPath(item.path); Alert.alert('Vision projector imported', item.name + ' is saved. Select its matching vision model before loading.'); }
+      if (item) {
+        if (localLlamaEngine.getLoadedModelPath()) {
+          await localLlamaEngine.unload();
+          setEngineStatus('unloaded');
+        }
+        setProjectorPath(item.path);
+        Alert.alert('Vision projector imported', item.name + ' is saved. Load the selected model again to activate this projector.');
+      }
     } catch (error) { Alert.alert('Projector import failed', error instanceof Error ? error.message : String(error)); }
     finally { setBusy(false); }
   };
