@@ -46,7 +46,7 @@ export async function pickImageAttachment(): Promise<ImageAttachment | null> {
   const result = await launchImageLibrary({
     mediaType: 'photo',
     selectionLimit: 1,
-    quality: 0.72,
+    quality: 0.7,
     maxWidth: 1024,
     maxHeight: 1024,
     includeBase64: false,
@@ -62,7 +62,7 @@ export async function captureImageAttachment(): Promise<ImageAttachment | null> 
     mediaType: 'photo',
     cameraType: 'back',
     saveToPhotos: false,
-    quality: 0.72,
+    quality: 0.7,
     maxWidth: 1024,
     maxHeight: 1024,
     includeBase64: false,
