@@ -3,6 +3,7 @@ import {
   Alert,
   ActivityIndicator,
   Image,
+  Linking,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -333,12 +334,24 @@ function SettingsScreen({modelPath, engineStatus, busy, onImport, onLoad, onUnlo
         ))}
     </View>
     <View style={styles.settingPanel}>
+      <Text style={styles.settingTitle}>COMPACT IMAGE MODEL</Text>
+      <Text style={styles.settingSubtitle}>SmolVLM 500M Instruct · Q4_K_M</Text>
+      <Text style={styles.settingHelp}>Recommended small text + image model. Download both matching files from the model repository:</Text>
+      <Text style={styles.settingHelp}>MODEL · SmolVLM-500M-Instruct_Q4_K_M.gguf · approximately 289 MB</Text>
+      <Text style={styles.settingHelp}>VISION · mmproj-SmolVLM-500M-Instruct.gguf · approximately 190 MB</Text>
+      <Text style={styles.settingHelp}>Approximately 479 MB combined. The projector is required for image questions. Actual RAM use is higher than download size.</Text>
+      <Pressable onPress={() => Linking.openURL('https://huggingface.co/kar-say/SmolVLM-500M-Instruct-GGUF').catch(() => Alert.alert('Could not open model page', 'Open the SmolVLM model repository in your browser.'))} style={styles.settingAction}>
+        <Text style={styles.settingActionText}>OPEN MODEL FILE PAGE</Text>
+      </Pressable>
+      <Text style={styles.settingHelp}>After downloading, import the MODEL file in LOCAL MODEL and the matching mmproj file below. Then load the model. PRIM does not download model weights automatically.</Text>
+    </View>
+    <View style={styles.settingPanel}>
       <Text style={styles.settingTitle}>VISION PROJECTOR</Text>
       <Text style={styles.settingSubtitle}>{projectorPath ? projectorPath.split('/').pop() : 'No mmproj file imported'}</Text>
       <Pressable disabled={busy} onPress={onImportProjector} style={styles.settingAction}>
         <Text style={styles.settingActionText}>IMPORT MMProj GGUF</Text>
       </Pressable>
-      <Text style={styles.settingHelp}>Import the projector that exactly matches your vision GGUF model. PRIM initializes it with the selected model. Attach images in Chat after loading a compatible vision GGUF model with its matching mmproj projector. Model support and performance must be verified on your device.</Text>
+      <Text style={styles.settingHelp}>Import the matching projector for the selected vision GGUF model. For SmolVLM 500M, use mmproj-SmolVLM-500M-Instruct.gguf. PRIM verifies that multimodal initialization and vision support succeed before enabling image questions. Attach images in Chat after loading both files.</Text>
     </View>
     <View style={styles.settingPanel}>
       <Text style={styles.settingTitle}>VOICE TRANSCRIPTION</Text>

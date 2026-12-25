@@ -30,3 +30,15 @@ npm install
 npm run typecheck
 cd android && ./gradlew assembleDebug
 ```
+
+
+## Recommended compact vision model
+
+The Settings screen recommends **SmolVLM 500M Instruct Q4_K_M** as the compact text-and-image model candidate:
+
+- Model: `SmolVLM-500M-Instruct_Q4_K_M.gguf` (about 289 MB).
+- Matching projector: `mmproj-SmolVLM-500M-Instruct.gguf` (about 190 MB).
+- Approximate combined download: 479 MB.
+- Model files are obtained from the linked Hugging Face repository and imported separately: the model under LOCAL MODEL and the projector under VISION PROJECTOR.
+
+The app does not bundle or automatically download model weights. The model must initialize successfully with its matching projector on the target Android device before image support is considered verified. Runtime memory use is higher than the on-disk file sizes.
