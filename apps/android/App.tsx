@@ -17,6 +17,7 @@ import {colors, radius} from './src/theme';
 import WebView from 'react-native-webview';
 import {getSavedModelPath, importGgufModel} from './src/services/modelLibrary';
 import {localLlamaEngine, type EngineStatus, type PrimChatMessage} from './src/services/localLlamaEngine';
+import {loadConversations, saveConversation, deleteConversation, type StoredConversation} from './src/services/conversationStore';
 
 type Tab = 'chat' | 'history' | 'settings';
 type Message = {id: string; text: string; role: 'user' | 'assistant'};
@@ -194,16 +195,38 @@ function ChatScreen({
   );
 }
 
-function HistoryScreen() {
+function HistoryScreen({conversations, onOpen, onNew, onDelete}: {
+  conversations: StoredConversation[];
+  onOpen: (conversation: StoredConversation) => void;
+  onNew: () => void;
+  onDelete: (id: string) => void;
+}) {
   return (
-    <View style={styles.emptyPage}>
-      <View style={styles.emptyIcon}><Text style={styles.emptyGlyph}>◷</Text></View>
+    <ScrollView contentContainerStyle={styles.settingsPage}>
       <Text style={styles.pageTitle}>CONVERSATION HISTORY</Text>
-      <Text style={styles.pageDescription}>
-        Your saved conversations will appear here once local chat storage is implemented.
-      </Text>
-      <View style={styles.comingSoon}><Text style={styles.comingSoonText}>COMING IN A LATER PHASE</Text></View>
-    </View>
+      <Text style={styles.pageDescription}>Conversations are stored locally on this device.</Text>
+      <Pressable onPress={onNew} style={styles.settingAction}>
+        <Text style={styles.settingActionText}>＋ NEW CONVERSATION</Text>
+      </Pressable>
+      {conversations.length === 0 ? (
+        <View style={styles.emptyPage}>
+          <View style={styles.emptyIcon}><Text style={styles.emptyGlyph}>◷</Text></View>
+          <Text style={styles.pageDescription}>No saved conversations yet. Start a chat and it will appear here.</Text>
+        </View>
+      ) : conversations.map(conversation => (
+        <View key={conversation.id} style={styles.historyItem}>
+          <Pressable onPress={() => onOpen(conversation)} style={styles.historyOpen}>
+            <Text numberOfLines={1} style={styles.settingTitle}>{conversation.title || 'New conversation'}</Text>
+            <Text style={styles.settingSubtitle}>
+              {new Date(conversation.updatedAt).toLocaleString()} · {conversation.messages.length} messages
+            </Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Delete conversation" onPress={() => onDelete(conversation.id)} style={styles.historyDelete}>
+            <Text style={styles.historyDeleteText}>×</Text>
+          </Pressable>
+        </View>
+      ))}
+    </ScrollView>
   );
 }
 
@@ -259,11 +282,28 @@ function TabButton({
 export default function App() {
   const [tab, setTab] = useState<Tab>('chat');
   const [messages, setMessages] = useState<Message[]>([]);
+  const [conversations, setConversations] = useState<StoredConversation[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [modelPath, setModelPath] = useState<string | null>(null);
   const [engineStatus, setEngineStatus] = useState<EngineStatus>('unloaded');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { getSavedModelPath().then(setModelPath).catch(() => {}); }, []);
+  useEffect(() => {
+    getSavedModelPath().then(setModelPath).catch(() => {});
+    loadConversations().then(setConversations).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!activeConversationId || messages.length === 0) return;
+    const firstUserMessage = messages.find(message => message.role === 'user');
+    const title = (firstUserMessage?.text || 'New conversation').slice(0, 56);
+    saveConversation({
+      id: activeConversationId,
+      title,
+      updatedAt: Date.now(),
+      messages,
+    }).catch(() => {});
+  }, [messages, activeConversationId]);
 
   const importModel = async () => {
     try { setBusy(true); const item = await importGgufModel(); if (item) { setModelPath(item.path); Alert.alert('Model imported', item.name + ' is ready to load.'); } }
@@ -285,7 +325,21 @@ export default function App() {
     if (engineStatus !== 'ready') { Alert.alert('No model loaded', 'Import a GGUF model in Settings and load it before chatting.'); return; }
     const user: Message = {id: String(Date.now()), text: value, role: 'user'};
     const assistantId = String(Date.now() + 1);
-    setMessages(current => [...current, user, {id: assistantId, text: '', role: 'assistant'}]);
+    const conversationId = activeConversationId || String(Date.now());
+    if (!activeConversationId) setActiveConversationId(conversationId);
+    const assistantPlaceholder: Message = {id: assistantId, text: '', role: 'assistant'};
+    setMessages(current => [...current, user, assistantPlaceholder]);
+    setConversations(current => {
+      const existing = current.find(item => item.id === conversationId);
+      const nextConversation: StoredConversation = {
+        id: conversationId,
+        title: (existing?.title || value).slice(0, 56),
+        updatedAt: Date.now(),
+        messages: [...(existing?.messages || []), user, assistantPlaceholder],
+      };
+      saveConversation(nextConversation).catch(() => {});
+      return [nextConversation, ...current.filter(item => item.id !== conversationId)];
+    });
     setEngineStatus('generating');
     const history: PrimChatMessage[] = [...messages, user].map(m => ({role: m.role, content: m.text}));
     try {
@@ -296,6 +350,27 @@ export default function App() {
     } finally { setEngineStatus(localLlamaEngine.getStatus()); }
   };
   const stopGeneration = async () => { await localLlamaEngine.stop(); setEngineStatus(localLlamaEngine.getStatus()); };
+  const openConversation = (conversation: StoredConversation) => {
+    setActiveConversationId(conversation.id);
+    setMessages(conversation.messages);
+    setTab('chat');
+  };
+  const startNewConversation = () => {
+    setActiveConversationId(null);
+    setMessages([]);
+    setTab('chat');
+  };
+  const removeConversation = (id: string) => {
+    Alert.alert('Delete conversation?', 'This removes the saved conversation from this device.', [
+      {text: 'Cancel', style: 'cancel'},
+      {text: 'Delete', style: 'destructive', onPress: () => {
+        deleteConversation(id).then(() => {
+          setConversations(current => current.filter(item => item.id !== id));
+          if (activeConversationId === id) startNewConversation();
+        }).catch(error => Alert.alert('Delete failed', String(error)));
+      }},
+    ]);
+  };
   const attachNotice = () => Alert.alert('Vision support', 'Image attachments will be enabled with vision-model integration.');
 
   return <View style={styles.root}>
@@ -303,7 +378,7 @@ export default function App() {
     <View style={styles.header}><BrandMark/><View style={styles.headerRight}><View style={styles.offlinePill}><View style={styles.offlineDot}/><Text style={styles.offlineText}>LOCAL</Text></View></View></View>
     <View style={styles.body}>
       {tab === 'chat' && <ChatScreen messages={messages} onSend={sendMessage} onAttach={attachNotice} connected={engineStatus === 'ready' || engineStatus === 'generating'} generating={engineStatus === 'generating'} onStop={stopGeneration}/>}
-      {tab === 'history' && <HistoryScreen/>}
+      {tab === 'history' && <HistoryScreen conversations={conversations} onOpen={openConversation} onNew={startNewConversation} onDelete={removeConversation}/>}
       {tab === 'settings' && <SettingsScreen modelPath={modelPath} engineStatus={engineStatus} busy={busy} onImport={importModel} onLoad={loadModel} onUnload={unloadModel}/>}
     </View>
     <View style={styles.bottomBar}>
@@ -525,4 +600,9 @@ const styles = StyleSheet.create({
   settingArrow: {color: colors.muted, fontSize: 25, paddingLeft: 12},
   settingsFootnote: {marginTop: 22, padding: 13, borderRadius: 12, backgroundColor: '#17171A'},
   settingsFootnoteText: {color: colors.muted, fontSize: 9, lineHeight: 15, letterSpacing: 0.7, textAlign: 'center'},
+  historyItem: {marginTop: 10, padding: 13, borderRadius: 13, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center'},
+  historyOpen: {flex: 1, paddingVertical: 3},
+  historyDelete: {width: 36, height: 36, borderRadius: 10, backgroundColor: '#291319', alignItems: 'center', justifyContent: 'center', marginLeft: 10},
+  historyDeleteText: {color: colors.red, fontSize: 24, fontWeight: '700'},
+
 });
