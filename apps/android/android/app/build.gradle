@@ -1,20 +1,29 @@
 apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
-react { autolinkLibrariesWithApp() }
+
+react {
+    // Include the JS bundle in debug APKs so they launch without Metro.
+    debuggableVariants = []
+    autolinkLibrariesWithApp()
+}
+
 def enableProguardInReleaseBuilds = false
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
     namespace "com.primai"
+
     defaultConfig {
         applicationId "com.primai"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "0.1.1"
+        versionCode 3
+        versionName "0.1.2"
     }
+
     buildTypes {
         debug { manifestPlaceholders = [usesCleartextTraffic: "true"] }
         release {
@@ -24,6 +33,7 @@ android {
         }
     }
 }
+
 dependencies {
     implementation("com.facebook.react:react-android")
     implementation("androidx.appcompat:appcompat:1.7.1")
