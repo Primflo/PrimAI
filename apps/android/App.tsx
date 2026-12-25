@@ -15,7 +15,8 @@ import {
 
 import {colors, radius} from './src/theme';
 import WebView from 'react-native-webview';
-import {getSavedModelPath, importGgufModel} from './src/services/modelLibrary';
+import {getSavedModelPath, importGgufModel, listGgufModels, deleteGgufModel, setActiveModelPath, type LocalModel} from './src/services/modelLibrary';
+import {getDeviceCapabilities, formatBytes, type DeviceCapabilities} from './src/services/deviceCapabilities';
 import {localLlamaEngine, type EngineStatus, type PrimChatMessage} from './src/services/localLlamaEngine';
 import {loadConversations, saveConversation, deleteConversation, type StoredConversation} from './src/services/conversationStore';
 import {getSavedWhisperModelPath, importWhisperModel, importAudioForTranscription, transcribeAudioFile} from './src/services/whisperService';
@@ -234,10 +235,12 @@ function HistoryScreen({conversations, onOpen, onNew, onDelete}: {
   );
 }
 
-function SettingsScreen({modelPath, engineStatus, busy, onImport, onLoad, onUnload, whisperModelPath, voiceBusy, onImportWhisper}: {
+function SettingsScreen({modelPath, engineStatus, busy, onImport, onLoad, onUnload, whisperModelPath, voiceBusy, onImportWhisper, models, onSelectModel, onDeleteModel, device}: {
   modelPath: string | null; engineStatus: EngineStatus; busy: boolean;
   onImport: () => void; onLoad: () => void; onUnload: () => void;
   whisperModelPath: string | null; voiceBusy: boolean; onImportWhisper: () => void;
+  models: LocalModel[]; onSelectModel: (path: string) => void; onDeleteModel: (path: string) => void;
+  device: DeviceCapabilities | null;
 }) {
   const status = engineStatus === 'ready' ? 'MODEL READY' : engineStatus === 'loading' ? 'LOADING MODEL…' : engineStatus === 'generating' ? 'GENERATING' : engineStatus === 'error' ? 'ENGINE ERROR' : 'NO MODEL LOADED';
   return <ScrollView contentContainerStyle={styles.settingsPage}>
@@ -252,7 +255,30 @@ function SettingsScreen({modelPath, engineStatus, busy, onImport, onLoad, onUnlo
       </Pressable>
       {modelPath && engineStatus !== 'ready' && <Pressable disabled={busy} onPress={onLoad} style={styles.settingAction}><Text style={styles.settingActionText}>LOAD MODEL</Text></Pressable>}
       {engineStatus === 'ready' && <Pressable disabled={busy} onPress={onUnload} style={[styles.settingAction, styles.secondaryAction]}><Text style={styles.settingActionText}>UNLOAD MODEL</Text></Pressable>}
-      <Text style={styles.settingHelp}>Models are stored in PRIM's private app storage. The initial runtime uses CPU mode.</Text>
+      <Text style={styles.settingHelp}>Models are stored in PRIM's private app storage. CPU inference is the safe default; acceleration depends on device support.</Text>
+      {models.map(model => (
+        <View key={model.id} style={styles.historyItem}>
+          <Pressable onPress={() => onSelectModel(model.path)} style={styles.historyOpen}>
+            <Text numberOfLines={1} style={styles.settingTitle}>{model.name}{model.path === modelPath ? '  ·  SELECTED' : ''}</Text>
+            <Text style={styles.settingSubtitle}>{formatBytes(model.sizeBytes)}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Delete model" onPress={() => onDeleteModel(model.path)} style={styles.historyDelete}>
+            <Text style={styles.historyDeleteText}>×</Text>
+          </Pressable>
+        </View>
+      ))}
+    </View>
+    <View style={styles.settingPanel}>
+      <Text style={styles.settingTitle}>DEVICE CAPABILITIES</Text>
+      {device ? (
+        <Text style={styles.settingSubtitle}>
+          {device.deviceId} · Android {device.androidVersion}\n
+          RAM {formatBytes(device.totalMemoryBytes)} · Free storage {formatBytes(device.freeStorageBytes)}\n
+          ABI {device.supportedAbis.join(', ')}\n
+          Suggested context {device.recommendedContext} · CPU threads {device.recommendedThreads}
+        </Text>
+      ) : <Text style={styles.settingSubtitle}>Reading device capabilities…</Text>}
+      <Text style={styles.settingHelp}>Recommendations are conservative estimates. Actual model compatibility and memory use must be tested.</Text>
     </View>
     <View style={styles.settingPanel}>
       <Text style={styles.settingTitle}>VOICE TRANSCRIPTION</Text>
@@ -301,11 +327,15 @@ export default function App() {
   const [whisperModelPath, setWhisperModelPath] = useState<string | null>(null);
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [modelPath, setModelPath] = useState<string | null>(null);
+  const [models, setModels] = useState<LocalModel[]>([]);
+  const [device, setDevice] = useState<DeviceCapabilities | null>(null);
   const [engineStatus, setEngineStatus] = useState<EngineStatus>('unloaded');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     getSavedModelPath().then(setModelPath).catch(() => {});
+    listGgufModels().then(setModels).catch(() => {});
+    getDeviceCapabilities().then(setDevice).catch(() => {});
     getSavedWhisperModelPath().then(setWhisperModelPath).catch(() => {});
     loadConversations().then(setConversations).catch(() => {});
   }, []);
@@ -322,9 +352,37 @@ export default function App() {
   }, [messages, activeConversationId]);
 
   const importModel = async () => {
-    try { setBusy(true); const item = await importGgufModel(); if (item) { setModelPath(item.path); Alert.alert('Model imported', item.name + ' is ready to load.'); } }
+    try { setBusy(true); const item = await importGgufModel(); if (item) { setModelPath(item.path); setModels(await listGgufModels()); Alert.alert('Model imported', item.name + ' is ready to load.'); } }
     catch (e) { Alert.alert('Import failed', e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
+  };
+  const selectModel = async (path: string) => {
+    try {
+      await setActiveModelPath(path);
+      setModelPath(path);
+    } catch (error) {
+      Alert.alert('Model selection failed', error instanceof Error ? error.message : String(error));
+    }
+  };
+  const removeModel = (path: string) => {
+    Alert.alert('Delete model?', 'This permanently deletes the selected model file from PRIM storage.', [
+      {text: 'Cancel', style: 'cancel'},
+      {text: 'Delete', style: 'destructive', onPress: () => {
+        void (async () => {
+          try {
+            if (localLlamaEngine.getLoadedModelPath() === path) {
+              await localLlamaEngine.unload();
+              setEngineStatus('unloaded');
+            }
+            await deleteGgufModel(path);
+            setModels(await listGgufModels());
+            setModelPath(await getSavedModelPath());
+          } catch (error) {
+            Alert.alert('Model delete failed', error instanceof Error ? error.message : String(error));
+          }
+        })();
+      }},
+    ]);
   };
   const loadModel = async () => {
     if (!modelPath) return;
@@ -435,7 +493,7 @@ export default function App() {
     <View style={styles.body}>
       {tab === 'chat' && <ChatScreen messages={messages} onSend={sendMessage} onAttach={attachNotice} connected={engineStatus === 'ready' || engineStatus === 'generating'} generating={engineStatus === 'generating'} onStop={stopGeneration} voiceDraft={voiceDraft}/>}
       {tab === 'history' && <HistoryScreen conversations={conversations} onOpen={openConversation} onNew={startNewConversation} onDelete={removeConversation}/>}
-      {tab === 'settings' && <SettingsScreen modelPath={modelPath} engineStatus={engineStatus} busy={busy} onImport={importModel} onLoad={loadModel} onUnload={unloadModel} whisperModelPath={whisperModelPath} voiceBusy={voiceBusy} onImportWhisper={importVoiceModel}/>}
+      {tab === 'settings' && <SettingsScreen modelPath={modelPath} engineStatus={engineStatus} busy={busy} onImport={importModel} onLoad={loadModel} onUnload={unloadModel} whisperModelPath={whisperModelPath} voiceBusy={voiceBusy} onImportWhisper={importVoiceModel} models={models} onSelectModel={selectModel} onDeleteModel={removeModel} device={device}/>}
     </View>
     <View style={styles.bottomBar}>
       <TabButton label="CHAT" glyph="⌂" active={tab === 'chat'} onPress={() => setTab('chat')}/>
