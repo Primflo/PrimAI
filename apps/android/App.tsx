@@ -607,13 +607,10 @@ export default function App() {
       return [next, ...current.filter(item => item.id !== conversationId)];
     });
     const recentMessages = [...messages, user].slice(-10);
-    let latestImageIndex = -1;
-    recentMessages.forEach((message, index) => {
-      if (message.imageUri) latestImageIndex = index;
-    });
-    const history: PrimChatMessage[] = recentMessages.map((m, index) => ({
+    const history: PrimChatMessage[] = recentMessages.map(m => ({
       role: m.role,
-      content: m.imageUri && index === latestImageIndex
+      // Send image pixels only with the new message; older image turns remain represented by their text answers.
+      content: m.imageUri && m.id === user.id
         ? [
             ...(m.text ? [{type: 'text' as const, text: m.text}] : []),
             {type: 'image_url' as const, image_url: {url: m.imageUri}},
