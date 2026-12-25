@@ -32,7 +32,11 @@ import {pickImageAttachment, captureImageAttachment, cleanupUnreferencedImageAtt
 type Tab = 'chat' | 'history' | 'settings';
 type Message = {id: string; text: string; role: 'user' | 'assistant'; imageUri?: string};
 
-function HeartOrb({compact = false}: {compact?: boolean}) {
+const HEART_WEB_SOURCE = {uri: 'file:///android_asset/prim-heart/prim.html'};
+
+// Token streaming re-renders the chat screen frequently. Memoizing HEART prevents
+// those message updates from repeatedly reconciling the WebView renderer.
+const HeartOrb = React.memo(function HeartOrb({compact = false}: {compact?: boolean}) {
   const [failed, setFailed] = useState(false);
   const stageStyle = compact ? styles.orbStageCompact : styles.orbStage;
   const webStyle = compact ? styles.orbWebViewCompact : styles.orbWebView;
@@ -40,7 +44,7 @@ function HeartOrb({compact = false}: {compact?: boolean}) {
     <View style={stageStyle} accessibilityLabel="PRIM original animated HEART orb">
       {!failed ? (
         <WebView
-          source={{uri: 'file:///android_asset/prim-heart/prim.html'}}
+          source={HEART_WEB_SOURCE}
           originWhitelist={['*']}
           javaScriptEnabled
           domStorageEnabled
@@ -66,7 +70,7 @@ function HeartOrb({compact = false}: {compact?: boolean}) {
       )}
     </View>
   );
-}
+});
 
 function BrandMark() {
   return (
