@@ -17,6 +17,8 @@ import {colors, radius} from './src/theme';
 import WebView from 'react-native-webview';
 import {getSavedModelPath, importGgufModel} from './src/services/modelLibrary';
 import {localLlamaEngine, type EngineStatus, type PrimChatMessage} from './src/services/localLlamaEngine';
+import {loadConversations, saveConversation, deleteConversation, type StoredConversation} from './src/services/conversationStore';
+import {getSavedWhisperModelPath, importWhisperModel, importAudioForTranscription, transcribeAudioFile} from './src/services/whisperService';
 
 type Tab = 'chat' | 'history' | 'settings';
 type Message = {id: string; text: string; role: 'user' | 'assistant'};
@@ -95,6 +97,7 @@ function ChatScreen({
   connected,
   generating,
   onStop,
+  voiceDraft,
 }: {
   messages: Message[];
   onSend: (value: string) => void;
@@ -102,8 +105,10 @@ function ChatScreen({
   connected: boolean;
   generating: boolean;
   onStop: () => void;
+  voiceDraft: string;
 }) {
   const [draft, setDraft] = useState('');
+  useEffect(() => { if (voiceDraft) setDraft(voiceDraft); }, [voiceDraft]);
   const scroll = useRef<ScrollView>(null);
 
   const send = () => {
@@ -194,22 +199,45 @@ function ChatScreen({
   );
 }
 
-function HistoryScreen() {
+function HistoryScreen({conversations, onOpen, onNew, onDelete}: {
+  conversations: StoredConversation[];
+  onOpen: (conversation: StoredConversation) => void;
+  onNew: () => void;
+  onDelete: (id: string) => void;
+}) {
   return (
-    <View style={styles.emptyPage}>
-      <View style={styles.emptyIcon}><Text style={styles.emptyGlyph}>◷</Text></View>
+    <ScrollView contentContainerStyle={styles.settingsPage}>
       <Text style={styles.pageTitle}>CONVERSATION HISTORY</Text>
-      <Text style={styles.pageDescription}>
-        Your saved conversations will appear here once local chat storage is implemented.
-      </Text>
-      <View style={styles.comingSoon}><Text style={styles.comingSoonText}>COMING IN A LATER PHASE</Text></View>
-    </View>
+      <Text style={styles.pageDescription}>Conversations are stored locally on this device.</Text>
+      <Pressable onPress={onNew} style={styles.settingAction}>
+        <Text style={styles.settingActionText}>＋ NEW CONVERSATION</Text>
+      </Pressable>
+      {conversations.length === 0 ? (
+        <View style={styles.emptyPage}>
+          <View style={styles.emptyIcon}><Text style={styles.emptyGlyph}>◷</Text></View>
+          <Text style={styles.pageDescription}>No saved conversations yet. Start a chat and it will appear here.</Text>
+        </View>
+      ) : conversations.map(conversation => (
+        <View key={conversation.id} style={styles.historyItem}>
+          <Pressable onPress={() => onOpen(conversation)} style={styles.historyOpen}>
+            <Text numberOfLines={1} style={styles.settingTitle}>{conversation.title || 'New conversation'}</Text>
+            <Text style={styles.settingSubtitle}>
+              {new Date(conversation.updatedAt).toLocaleString()} · {conversation.messages.length} messages
+            </Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Delete conversation" onPress={() => onDelete(conversation.id)} style={styles.historyDelete}>
+            <Text style={styles.historyDeleteText}>×</Text>
+          </Pressable>
+        </View>
+      ))}
+    </ScrollView>
   );
 }
 
-function SettingsScreen({modelPath, engineStatus, busy, onImport, onLoad, onUnload}: {
+function SettingsScreen({modelPath, engineStatus, busy, onImport, onLoad, onUnload, whisperModelPath, voiceBusy, onImportWhisper}: {
   modelPath: string | null; engineStatus: EngineStatus; busy: boolean;
   onImport: () => void; onLoad: () => void; onUnload: () => void;
+  whisperModelPath: string | null; voiceBusy: boolean; onImportWhisper: () => void;
 }) {
   const status = engineStatus === 'ready' ? 'MODEL READY' : engineStatus === 'loading' ? 'LOADING MODEL…' : engineStatus === 'generating' ? 'GENERATING' : engineStatus === 'error' ? 'ENGINE ERROR' : 'NO MODEL LOADED';
   return <ScrollView contentContainerStyle={styles.settingsPage}>
@@ -225,6 +253,14 @@ function SettingsScreen({modelPath, engineStatus, busy, onImport, onLoad, onUnlo
       {modelPath && engineStatus !== 'ready' && <Pressable disabled={busy} onPress={onLoad} style={styles.settingAction}><Text style={styles.settingActionText}>LOAD MODEL</Text></Pressable>}
       {engineStatus === 'ready' && <Pressable disabled={busy} onPress={onUnload} style={[styles.settingAction, styles.secondaryAction]}><Text style={styles.settingActionText}>UNLOAD MODEL</Text></Pressable>}
       <Text style={styles.settingHelp}>Models are stored in PRIM's private app storage. The initial runtime uses CPU mode.</Text>
+    </View>
+    <View style={styles.settingPanel}>
+      <Text style={styles.settingTitle}>VOICE TRANSCRIPTION</Text>
+      <Text style={styles.settingSubtitle}>{whisperModelPath ? whisperModelPath.split('/').pop() : 'No offline Whisper model imported.'}</Text>
+      <Pressable disabled={voiceBusy} onPress={onImportWhisper} style={styles.settingAction}>
+        {voiceBusy ? <ActivityIndicator color={colors.red}/> : <Text style={styles.settingActionText}>IMPORT WHISPER MODEL</Text>}
+      </Pressable>
+      <Text style={styles.settingHelp}>Transcribes selected audio files locally. Live microphone recording is not enabled yet.</Text>
     </View>
     <View style={styles.settingPanel}><Text style={styles.settingTitle}>PRIVACY</Text><Text style={styles.settingSubtitle}>Model files are kept in app-private storage. Uninstalling PRIM may remove local data.</Text></View>
     <View style={styles.settingPanel}><Text style={styles.settingTitle}>APPEARANCE</Text><Text style={styles.settingSubtitle}>Graphite interface with neon-red accents. Additional appearance controls are not implemented yet.</Text></View>
@@ -259,11 +295,31 @@ function TabButton({
 export default function App() {
   const [tab, setTab] = useState<Tab>('chat');
   const [messages, setMessages] = useState<Message[]>([]);
+  const [conversations, setConversations] = useState<StoredConversation[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [voiceDraft, setVoiceDraft] = useState('');
+  const [whisperModelPath, setWhisperModelPath] = useState<string | null>(null);
+  const [voiceBusy, setVoiceBusy] = useState(false);
   const [modelPath, setModelPath] = useState<string | null>(null);
   const [engineStatus, setEngineStatus] = useState<EngineStatus>('unloaded');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { getSavedModelPath().then(setModelPath).catch(() => {}); }, []);
+  useEffect(() => {
+    getSavedModelPath().then(setModelPath).catch(() => {});
+    getSavedWhisperModelPath().then(setWhisperModelPath).catch(() => {});
+    loadConversations().then(setConversations).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!activeConversationId || messages.length === 0) return;
+    const firstUserMessage = messages.find(message => message.role === 'user');
+    saveConversation({
+      id: activeConversationId,
+      title: (firstUserMessage?.text || 'New conversation').slice(0, 56),
+      updatedAt: Date.now(),
+      messages,
+    }).catch(() => {});
+  }, [messages, activeConversationId]);
 
   const importModel = async () => {
     try { setBusy(true); const item = await importGgufModel(); if (item) { setModelPath(item.path); Alert.alert('Model imported', item.name + ' is ready to load.'); } }
@@ -285,7 +341,21 @@ export default function App() {
     if (engineStatus !== 'ready') { Alert.alert('No model loaded', 'Import a GGUF model in Settings and load it before chatting.'); return; }
     const user: Message = {id: String(Date.now()), text: value, role: 'user'};
     const assistantId = String(Date.now() + 1);
-    setMessages(current => [...current, user, {id: assistantId, text: '', role: 'assistant'}]);
+    const conversationId = activeConversationId || String(Date.now());
+    if (!activeConversationId) setActiveConversationId(conversationId);
+    const assistantPlaceholder: Message = {id: assistantId, text: '', role: 'assistant'};
+    setMessages(current => [...current, user, assistantPlaceholder]);
+    setConversations(current => {
+      const existing = current.find(item => item.id === conversationId);
+      const next: StoredConversation = {
+        id: conversationId,
+        title: (existing?.title || value).slice(0, 56),
+        updatedAt: Date.now(),
+        messages: [...(existing?.messages || []), user, assistantPlaceholder],
+      };
+      saveConversation(next).catch(() => {});
+      return [next, ...current.filter(item => item.id !== conversationId)];
+    });
     setEngineStatus('generating');
     const history: PrimChatMessage[] = [...messages, user].map(m => ({role: m.role, content: m.text}));
     try {
@@ -296,15 +366,76 @@ export default function App() {
     } finally { setEngineStatus(localLlamaEngine.getStatus()); }
   };
   const stopGeneration = async () => { await localLlamaEngine.stop(); setEngineStatus(localLlamaEngine.getStatus()); };
-  const attachNotice = () => Alert.alert('Vision support', 'Image attachments will be enabled with vision-model integration.');
+  const openConversation = (conversation: StoredConversation) => {
+    setActiveConversationId(conversation.id);
+    setMessages(conversation.messages);
+    setTab('chat');
+  };
+  const startNewConversation = () => {
+    setActiveConversationId(null);
+    setMessages([]);
+    setTab('chat');
+  };
+  const removeConversation = (id: string) => {
+    Alert.alert('Delete conversation?', 'This removes the saved conversation from this device.', [
+      {text: 'Cancel', style: 'cancel'},
+      {text: 'Delete', style: 'destructive', onPress: () => {
+        deleteConversation(id).then(() => {
+          setConversations(current => current.filter(item => item.id !== id));
+          if (activeConversationId === id) startNewConversation();
+        }).catch(error => Alert.alert('Delete failed', String(error)));
+      }},
+    ]);
+  };
+  const importVoiceModel = async () => {
+    try {
+      setVoiceBusy(true);
+      const item = await importWhisperModel();
+      if (item) {
+        setWhisperModelPath(item.path);
+        Alert.alert('Whisper model imported', item.name + ' is ready for offline transcription.');
+      }
+    } catch (error) {
+      Alert.alert('Whisper import failed', error instanceof Error ? error.message : String(error));
+    } finally {
+      setVoiceBusy(false);
+    }
+  };
+  const transcribeVoiceFile = async () => {
+    if (!whisperModelPath) {
+      Alert.alert('Whisper model required', 'Import an offline Whisper model in Settings first.');
+      setTab('settings');
+      return;
+    }
+    try {
+      setVoiceBusy(true);
+      const audio = await importAudioForTranscription();
+      if (!audio) return;
+      const transcript = await transcribeAudioFile(whisperModelPath, audio.path);
+      if (transcript) {
+        setVoiceDraft(transcript);
+        setTab('chat');
+      } else {
+        Alert.alert('No speech detected', 'PRIM could not find speech in that audio file.');
+      }
+    } catch (error) {
+      Alert.alert('Transcription failed', error instanceof Error ? error.message : String(error));
+    } finally {
+      setVoiceBusy(false);
+    }
+  };
+  const attachNotice = () => Alert.alert('ATTACHMENT', 'Choose an available input method.', [
+    {text: 'Transcribe audio file', onPress: () => { void transcribeVoiceFile(); }},
+    {text: 'Cancel', style: 'cancel'},
+  ]);
 
   return <View style={styles.root}>
     <StatusBar barStyle="light-content" backgroundColor={colors.background}/>
     <View style={styles.header}><BrandMark/><View style={styles.headerRight}><View style={styles.offlinePill}><View style={styles.offlineDot}/><Text style={styles.offlineText}>LOCAL</Text></View></View></View>
     <View style={styles.body}>
-      {tab === 'chat' && <ChatScreen messages={messages} onSend={sendMessage} onAttach={attachNotice} connected={engineStatus === 'ready' || engineStatus === 'generating'} generating={engineStatus === 'generating'} onStop={stopGeneration}/>}
-      {tab === 'history' && <HistoryScreen/>}
-      {tab === 'settings' && <SettingsScreen modelPath={modelPath} engineStatus={engineStatus} busy={busy} onImport={importModel} onLoad={loadModel} onUnload={unloadModel}/>}
+      {tab === 'chat' && <ChatScreen messages={messages} onSend={sendMessage} onAttach={attachNotice} connected={engineStatus === 'ready' || engineStatus === 'generating'} generating={engineStatus === 'generating'} onStop={stopGeneration} voiceDraft={voiceDraft}/>}
+      {tab === 'history' && <HistoryScreen conversations={conversations} onOpen={openConversation} onNew={startNewConversation} onDelete={removeConversation}/>}
+      {tab === 'settings' && <SettingsScreen modelPath={modelPath} engineStatus={engineStatus} busy={busy} onImport={importModel} onLoad={loadModel} onUnload={unloadModel} whisperModelPath={whisperModelPath} voiceBusy={voiceBusy} onImportWhisper={importVoiceModel}/>}
     </View>
     <View style={styles.bottomBar}>
       <TabButton label="CHAT" glyph="⌂" active={tab === 'chat'} onPress={() => setTab('chat')}/>
@@ -525,4 +656,9 @@ const styles = StyleSheet.create({
   settingArrow: {color: colors.muted, fontSize: 25, paddingLeft: 12},
   settingsFootnote: {marginTop: 22, padding: 13, borderRadius: 12, backgroundColor: '#17171A'},
   settingsFootnoteText: {color: colors.muted, fontSize: 9, lineHeight: 15, letterSpacing: 0.7, textAlign: 'center'},
+  historyItem: {marginTop: 10, padding: 13, borderRadius: 13, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center'},
+  historyOpen: {flex: 1, paddingVertical: 3},
+  historyDelete: {width: 36, height: 36, borderRadius: 10, backgroundColor: '#291319', alignItems: 'center', justifyContent: 'center', marginLeft: 10},
+  historyDeleteText: {color: colors.red, fontSize: 24, fontWeight: '700'},
+
 });
