@@ -835,7 +835,7 @@ var status = document.querySelector("#status");
 if (!canvas || !status) {
   throw new Error("Preview HTML elements are missing.");
 }
-var orb = NeuralOrb.create(canvas, 16e3);
+var orb = NeuralOrb.create(canvas, 48e3);
 if (!orb) {
   const test = document.createElement("canvas").getContext("webgl2");
   status.textContent = test ? "WebGL2 is available, but float render targets are unsupported." : "WebGL2 is not available in this browser.";
