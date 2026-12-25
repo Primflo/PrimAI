@@ -30,10 +30,12 @@ import {pickImageAttachment, cleanupUnreferencedImageAttachments, deleteImageAtt
 type Tab = 'chat' | 'history' | 'settings';
 type Message = {id: string; text: string; role: 'user' | 'assistant'; imageUri?: string};
 
-function HeartOrb() {
+function HeartOrb({compact = false}: {compact?: boolean}) {
   const [failed, setFailed] = useState(false);
+  const stageStyle = compact ? styles.orbStageCompact : styles.orbStage;
+  const webStyle = compact ? styles.orbWebViewCompact : styles.orbWebView;
   return (
-    <View style={styles.orbStage} accessibilityLabel="PRIM original animated HEART orb">
+    <View style={stageStyle} accessibilityLabel="PRIM original animated HEART orb">
       {!failed ? (
         <WebView
           source={{uri: 'file:///android_asset/prim-heart/prim.html'}}
@@ -47,12 +49,12 @@ function HeartOrb() {
           scrollEnabled={false}
           bounces={false}
           overScrollMode="never"
-          style={styles.orbWebView}
-          containerStyle={styles.orbWebView}
+          style={webStyle}
+          containerStyle={webStyle}
           onError={() => setFailed(true)}
         />
       ) : (
-        <View style={styles.orbFallback}>
+        <View style={[styles.orbFallback, compact && styles.orbFallbackCompact]}>
           <Text style={styles.orbFallbackText}>HEART ORB UNAVAILABLE</Text>
         </View>
       )}
@@ -136,11 +138,11 @@ function ChatScreen({
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={8}>
       <StatusStrip connected={connected} />
+      <HeartOrb compact={messages.length > 0} />
       {messages.length === 0 ? (
         <ScrollView
           contentContainerStyle={styles.welcomeScroll}
           keyboardShouldPersistTaps="handled">
-          <HeartOrb />
           <Text style={styles.heroTitle}>YOUR INTELLIGENCE.</Text>
           <Text style={styles.heroAccent}>YOUR DEVICE. YOUR CONTROL.</Text>
           <Text style={styles.heroDescription}>
@@ -775,8 +777,11 @@ const styles = StyleSheet.create({
     paddingBottom: 26,
   },
   orbStage: {width: 230, height: 230, alignItems: 'center', justifyContent: 'center', marginBottom: 9, overflow: 'hidden'},
+  orbStageCompact: {width: 116, height: 116, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', marginTop: 4, marginBottom: 2, overflow: 'hidden'},
   orbWebView: {width: 230, height: 230, backgroundColor: 'transparent'},
+  orbWebViewCompact: {width: 116, height: 116, backgroundColor: 'transparent'},
   orbFallback: {width: 190, height: 190, borderRadius: 95, borderWidth: 1, borderColor: colors.red, alignItems: 'center', justifyContent: 'center'},
+  orbFallbackCompact: {width: 96, height: 96, borderRadius: 48},
   orbFallbackText: {color: colors.red, fontSize: 9, fontWeight: '800', letterSpacing: 1},
   orbGlow: {
     position: 'absolute',
