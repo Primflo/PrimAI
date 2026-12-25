@@ -52,7 +52,7 @@ function HeartOrb({compact = false}: {compact?: boolean}) {
           style={webStyle}
           containerStyle={webStyle}
           onError={() => setFailed(true)}
-          onRenderProcessGone={() => {
+          onRenderProcessGone={(): boolean => {
             setFailed(true);
             return true;
           }}
