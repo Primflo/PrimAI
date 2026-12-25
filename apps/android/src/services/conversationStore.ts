@@ -4,6 +4,7 @@ export type StoredMessage = {
   id: string;
   text: string;
   role: 'user' | 'assistant';
+  imageUri?: string;
 };
 
 export type StoredConversation = {

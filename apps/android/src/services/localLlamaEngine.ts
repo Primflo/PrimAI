@@ -1,6 +1,10 @@
 import {initLlama, type LlamaContext} from 'llama.rn';
 
-export type PrimChatMessage = {role: 'system' | 'user' | 'assistant'; content: string};
+export type PrimMessageContent = string | Array<
+  | {type: 'text'; text: string}
+  | {type: 'image_url'; image_url: {url: string}}
+>;
+export type PrimChatMessage = {role: 'system' | 'user' | 'assistant'; content: PrimMessageContent};
 export type EngineStatus = 'unloaded' | 'loading' | 'ready' | 'generating' | 'error';
 
 class LocalLlamaEngine {
@@ -13,6 +17,7 @@ class LocalLlamaEngine {
 
   getStatus(): EngineStatus { return this.status; }
   getLoadedModelPath(): string | null { return this.modelPath; }
+  isVisionReady(): boolean { return !!this.context && !!this.projectorPath; }
 
   async load(modelPath: string, projectorPath: string | null = null): Promise<void> {
     if (!modelPath.toLowerCase().endsWith('.gguf')) throw new Error('Choose a GGUF model file.');
@@ -30,6 +35,7 @@ class LocalLlamaEngine {
         n_threads: 4,
         n_gpu_layers: 0,
         use_mmap: true,
+        ctx_shift: normalizedProjector ? false : true,
       });
       this.context = ctx;
       this.modelPath = normalizedPath;
@@ -47,6 +53,8 @@ class LocalLlamaEngine {
         this.context = null;
         this.modelPath = null;
         this.projectorPath = null;
+        const failedMultimodal = ctx as LlamaContext & {releaseMultimodal?: () => Promise<void>};
+        if (failedMultimodal.releaseMultimodal) await failedMultimodal.releaseMultimodal().catch(() => {});
         await ctx.release().catch(() => {});
         throw error;
       }
@@ -69,7 +77,16 @@ class LocalLlamaEngine {
     this.status = 'generating';
     let accumulated = '';
     try {
-      const result = await ctx.completion(
+      const containsImage = messages.some(message =>
+        Array.isArray(message.content) && message.content.some(part => part.type === 'image_url'),
+      );
+      if (containsImage && !this.projectorPath) {
+        throw new Error('Image questions require a compatible vision GGUF model and its matching mmproj projector. Import both in Settings, then load them together.');
+      }
+      const multimodalContext = ctx as LlamaContext & {
+        completion: (params: any, callback: (data: {token?: string; content?: string}) => void) => Promise<{text?: string}>;
+      };
+      const result = await multimodalContext.completion(
         {messages, n_predict: options.maxTokens, temperature: options.temperature, top_p: options.topP},
         (data: {token?: string; content?: string}) => {
           if (this.stopRequested) return;
