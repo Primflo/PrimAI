@@ -6,6 +6,7 @@ export type EngineStatus = 'unloaded' | 'loading' | 'ready' | 'generating' | 'er
 class LocalLlamaEngine {
   private context: LlamaContext | null = null;
   private modelPath: string | null = null;
+  private projectorPath: string | null = null;
   private status: EngineStatus = 'unloaded';
   private operation: Promise<unknown> | null = null;
   private stopRequested = false;
@@ -13,10 +14,11 @@ class LocalLlamaEngine {
   getStatus(): EngineStatus { return this.status; }
   getLoadedModelPath(): string | null { return this.modelPath; }
 
-  async load(modelPath: string): Promise<void> {
+  async load(modelPath: string, projectorPath: string | null = null): Promise<void> {
     if (!modelPath.toLowerCase().endsWith('.gguf')) throw new Error('Choose a GGUF model file.');
     const normalizedPath = modelPath.startsWith('file://') ? modelPath : `file://${modelPath}`;
-    if (this.context && this.modelPath === normalizedPath) return;
+    const normalizedProjector = projectorPath ? (projectorPath.startsWith('file://') ? projectorPath : `file://${projectorPath}`) : null;
+    if (this.context && this.modelPath === normalizedPath && this.projectorPath === normalizedProjector) return;
     if (this.operation) await this.operation;
     this.status = 'loading';
     const work = (async () => {
@@ -31,6 +33,13 @@ class LocalLlamaEngine {
       });
       this.context = ctx;
       this.modelPath = normalizedPath;
+      this.projectorPath = normalizedProjector;
+      if (normalizedProjector) {
+        const multimodal = ctx as LlamaContext & {initMultimodal?: (options: {path: string; use_gpu?: boolean}) => Promise<boolean>};
+        if (!multimodal.initMultimodal) throw new Error('This llama.rn build does not expose multimodal initialization.');
+        const initialized = await multimodal.initMultimodal({path: normalizedProjector, use_gpu: false});
+        if (!initialized) throw new Error('Vision projector initialization failed. Check that it matches the selected GGUF model.');
+      }
       this.status = 'ready';
     })();
     this.operation = work;
@@ -78,7 +87,10 @@ class LocalLlamaEngine {
     if (this.status === 'generating') await this.stop();
     this.context = null;
     this.modelPath = null;
+    this.projectorPath = null;
     this.status = 'unloaded';
+    const multimodal = ctx as LlamaContext & {releaseMultimodal?: () => Promise<void>};
+    if (multimodal.releaseMultimodal) await multimodal.releaseMultimodal().catch(() => {});
     await ctx.release();
   }
 }

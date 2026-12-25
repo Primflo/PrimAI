@@ -23,6 +23,7 @@ import {loadConversations, saveConversation, deleteConversation, type StoredConv
 import {getSavedWhisperModelPath, importWhisperModel, importAudioForTranscription, transcribeAudioFile} from './src/services/whisperService';
 import {loadGenerationSettings, saveGenerationSettings, DEFAULT_GENERATION_SETTINGS, type GenerationSettings} from './src/services/generationSettings';
 import {importKnowledgeDocument, retrieveKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument, type KnowledgeDocumentInfo} from './src/services/knowledgeStore';
+import {getVisionProjectorPath, importVisionProjector} from './src/services/visionProjector';
 
 type Tab = 'chat' | 'history' | 'settings';
 type Message = {id: string; text: string; role: 'user' | 'assistant'};
@@ -238,7 +239,7 @@ function HistoryScreen({conversations, onOpen, onNew, onDelete}: {
   );
 }
 
-function SettingsScreen({modelPath, engineStatus, busy, onImport, onLoad, onUnload, whisperModelPath, voiceBusy, onImportWhisper, models, onSelectModel, onDeleteModel, device, generationSettings, onAdjustGeneration, knowledgeDocuments, onDeleteKnowledge}: {
+function SettingsScreen({modelPath, engineStatus, busy, onImport, onLoad, onUnload, whisperModelPath, voiceBusy, onImportWhisper, models, onSelectModel, onDeleteModel, device, generationSettings, onAdjustGeneration, knowledgeDocuments, onDeleteKnowledge, projectorPath, onImportProjector}: {
   modelPath: string | null; engineStatus: EngineStatus; busy: boolean;
   onImport: () => void; onLoad: () => void; onUnload: () => void;
   whisperModelPath: string | null; voiceBusy: boolean; onImportWhisper: () => void;
@@ -248,6 +249,8 @@ function SettingsScreen({modelPath, engineStatus, busy, onImport, onLoad, onUnlo
   onAdjustGeneration: (key: keyof GenerationSettings, delta: number) => void;
   knowledgeDocuments: KnowledgeDocumentInfo[];
   onDeleteKnowledge: (id: string) => void;
+  projectorPath: string | null;
+  onImportProjector: () => void;
 }) {
   const status = engineStatus === 'ready' ? 'MODEL READY' : engineStatus === 'loading' ? 'LOADING MODEL…' : engineStatus === 'generating' ? 'GENERATING' : engineStatus === 'error' ? 'ENGINE ERROR' : 'NO MODEL LOADED';
   return <ScrollView contentContainerStyle={styles.settingsPage}>
@@ -304,6 +307,14 @@ function SettingsScreen({modelPath, engineStatus, busy, onImport, onLoad, onUnlo
             </Pressable>
           </View>
         ))}
+    </View>
+    <View style={styles.settingPanel}>
+      <Text style={styles.settingTitle}>VISION PROJECTOR</Text>
+      <Text style={styles.settingSubtitle}>{projectorPath ? projectorPath.split('/').pop() : 'No mmproj file imported'}</Text>
+      <Pressable disabled={busy} onPress={onImportProjector} style={styles.settingAction}>
+        <Text style={styles.settingActionText}>IMPORT MMProj GGUF</Text>
+      </Pressable>
+      <Text style={styles.settingHelp}>Import the projector that exactly matches your vision GGUF model. PRIM initializes it with the selected model. Image attachment and image-question chat are the next integration step; this setting alone does not enable image chat.</Text>
     </View>
     <View style={styles.settingPanel}>
       <Text style={styles.settingTitle}>VOICE TRANSCRIPTION</Text>
@@ -389,6 +400,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [generationSettings, setGenerationSettings] = useState<GenerationSettings>(DEFAULT_GENERATION_SETTINGS);
   const [knowledgeDocuments, setKnowledgeDocuments] = useState<KnowledgeDocumentInfo[]>([]);
+  const [projectorPath, setProjectorPath] = useState<string | null>(null);
 
   useEffect(() => {
     getSavedModelPath().then(setModelPath).catch(() => {});
@@ -398,6 +410,7 @@ export default function App() {
     loadConversations().then(setConversations).catch(() => {});
     loadGenerationSettings().then(setGenerationSettings).catch(() => {});
     listKnowledgeDocuments().then(setKnowledgeDocuments).catch(() => {});
+    getVisionProjectorPath().then(setProjectorPath).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -446,13 +459,21 @@ export default function App() {
   };
   const loadModel = async () => {
     if (!modelPath) return;
-    try { setBusy(true); setEngineStatus('loading'); await localLlamaEngine.load(modelPath); setEngineStatus('ready'); Alert.alert('PRIM is ready', 'The local model loaded successfully.'); }
+    try { setBusy(true); setEngineStatus('loading'); await localLlamaEngine.load(modelPath, projectorPath); setEngineStatus('ready'); Alert.alert('PRIM is ready', 'The local model loaded successfully.'); }
     catch (e) { setEngineStatus('error'); Alert.alert('Model load failed', e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   };
   const unloadModel = async () => {
     try { setBusy(true); await localLlamaEngine.unload(); setEngineStatus('unloaded'); }
     catch (e) { Alert.alert('Unload failed', e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  };
+  const importProjector = async () => {
+    try {
+      setBusy(true);
+      const item = await importVisionProjector();
+      if (item) { setProjectorPath(item.path); Alert.alert('Vision projector imported', item.name + ' is saved. Select its matching vision model before loading.'); }
+    } catch (error) { Alert.alert('Projector import failed', error instanceof Error ? error.message : String(error)); }
     finally { setBusy(false); }
   };
   const adjustGeneration = (key: keyof GenerationSettings, delta: number) => {
@@ -588,7 +609,7 @@ export default function App() {
     <View style={styles.body}>
       {tab === 'chat' && <ChatScreen messages={messages} onSend={sendMessage} onAttach={attachNotice} connected={engineStatus === 'ready' || engineStatus === 'generating'} generating={engineStatus === 'generating'} onStop={stopGeneration} voiceDraft={voiceDraft}/>}
       {tab === 'history' && <HistoryScreen conversations={conversations} onOpen={openConversation} onNew={startNewConversation} onDelete={removeConversation}/>}
-      {tab === 'settings' && <SettingsScreen modelPath={modelPath} engineStatus={engineStatus} busy={busy} onImport={importModel} onLoad={loadModel} onUnload={unloadModel} whisperModelPath={whisperModelPath} voiceBusy={voiceBusy} onImportWhisper={importVoiceModel} models={models} onSelectModel={selectModel} onDeleteModel={removeModel} device={device} generationSettings={generationSettings} onAdjustGeneration={adjustGeneration} knowledgeDocuments={knowledgeDocuments} onDeleteKnowledge={removeKnowledge}/>}
+      {tab === 'settings' && <SettingsScreen modelPath={modelPath} engineStatus={engineStatus} busy={busy} onImport={importModel} onLoad={loadModel} onUnload={unloadModel} whisperModelPath={whisperModelPath} voiceBusy={voiceBusy} onImportWhisper={importVoiceModel} models={models} onSelectModel={selectModel} onDeleteModel={removeModel} device={device} generationSettings={generationSettings} onAdjustGeneration={adjustGeneration} knowledgeDocuments={knowledgeDocuments} onDeleteKnowledge={removeKnowledge} projectorPath={projectorPath} onImportProjector={importProjector}/>}
     </View>
     <View style={styles.bottomBar}>
       <TabButton label="CHAT" glyph="⌂" active={tab === 'chat'} onPress={() => setTab('chat')}/>
