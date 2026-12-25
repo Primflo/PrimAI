@@ -17,6 +17,22 @@ async function readAll(): Promise<KnowledgeDocument[]> {
   } catch { return []; }
 }
 
+export type KnowledgeDocumentInfo = {id: string; name: string; addedAt: number};
+
+export async function listKnowledgeDocuments(): Promise<KnowledgeDocumentInfo[]> {
+  return (await readAll()).map(({id, name, addedAt}) => ({id, name, addedAt}));
+}
+
+export async function deleteKnowledgeDocument(id: string): Promise<void> {
+  const docs = await readAll();
+  const target = docs.find(doc => doc.id === id);
+  if (target) {
+    const path = target.path.startsWith('file://') ? target.path.slice(7) : target.path;
+    await RNFS.unlink(path).catch(() => {});
+  }
+  await AsyncStorage.setItem(KEY, JSON.stringify(docs.filter(doc => doc.id !== id)));
+}
+
 export async function importKnowledgeDocument(): Promise<string | null> {
   const [file] = await pick({type: [types.allFiles], allowMultiSelection: false});
   if (!file) return null;

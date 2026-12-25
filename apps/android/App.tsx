@@ -22,7 +22,7 @@ import {localLlamaEngine, type EngineStatus, type PrimChatMessage} from './src/s
 import {loadConversations, saveConversation, deleteConversation, type StoredConversation} from './src/services/conversationStore';
 import {getSavedWhisperModelPath, importWhisperModel, importAudioForTranscription, transcribeAudioFile} from './src/services/whisperService';
 import {loadGenerationSettings, saveGenerationSettings, DEFAULT_GENERATION_SETTINGS, type GenerationSettings} from './src/services/generationSettings';
-import {importKnowledgeDocument, retrieveKnowledge} from './src/services/knowledgeStore';
+import {importKnowledgeDocument, retrieveKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument, type KnowledgeDocumentInfo} from './src/services/knowledgeStore';
 
 type Tab = 'chat' | 'history' | 'settings';
 type Message = {id: string; text: string; role: 'user' | 'assistant'};
@@ -238,7 +238,7 @@ function HistoryScreen({conversations, onOpen, onNew, onDelete}: {
   );
 }
 
-function SettingsScreen({modelPath, engineStatus, busy, onImport, onLoad, onUnload, whisperModelPath, voiceBusy, onImportWhisper, models, onSelectModel, onDeleteModel, device, generationSettings, onAdjustGeneration}: {
+function SettingsScreen({modelPath, engineStatus, busy, onImport, onLoad, onUnload, whisperModelPath, voiceBusy, onImportWhisper, models, onSelectModel, onDeleteModel, device, generationSettings, onAdjustGeneration, knowledgeDocuments, onDeleteKnowledge}: {
   modelPath: string | null; engineStatus: EngineStatus; busy: boolean;
   onImport: () => void; onLoad: () => void; onUnload: () => void;
   whisperModelPath: string | null; voiceBusy: boolean; onImportWhisper: () => void;
@@ -246,6 +246,8 @@ function SettingsScreen({modelPath, engineStatus, busy, onImport, onLoad, onUnlo
   device: DeviceCapabilities | null;
   generationSettings: GenerationSettings;
   onAdjustGeneration: (key: keyof GenerationSettings, delta: number) => void;
+  knowledgeDocuments: KnowledgeDocumentInfo[];
+  onDeleteKnowledge: (id: string) => void;
 }) {
   const status = engineStatus === 'ready' ? 'MODEL READY' : engineStatus === 'loading' ? 'LOADING MODEL…' : engineStatus === 'generating' ? 'GENERATING' : engineStatus === 'error' ? 'ENGINE ERROR' : 'NO MODEL LOADED';
   return <ScrollView contentContainerStyle={styles.settingsPage}>
@@ -284,6 +286,24 @@ function SettingsScreen({modelPath, engineStatus, busy, onImport, onLoad, onUnlo
         </Text>
       ) : <Text style={styles.settingSubtitle}>Reading device capabilities…</Text>}
       <Text style={styles.settingHelp}>Recommendations are conservative estimates. Actual model compatibility and memory use must be tested.</Text>
+    </View>
+    <View style={styles.settingPanel}>
+      <Text style={styles.settingTitle}>LOCAL KNOWLEDGE</Text>
+      <Text style={styles.settingSubtitle}>{knowledgeDocuments.length} imported document{knowledgeDocuments.length === 1 ? '' : 's'}</Text>
+      <Text style={styles.settingHelp}>PRIM searches these local text files and retrieves matching excerpts during chat.</Text>
+      {knowledgeDocuments.length === 0
+        ? <Text style={styles.settingHelp}>No documents imported. Use the + attachment button in Chat to add TXT, Markdown, CSV, JSON or LOG files.</Text>
+        : knowledgeDocuments.map(document => (
+          <View key={document.id} style={styles.historyItem}>
+            <View style={styles.historyOpen}>
+              <Text numberOfLines={1} style={styles.settingTitle}>{document.name}</Text>
+              <Text style={styles.settingSubtitle}>Added {new Date(document.addedAt).toLocaleDateString()}</Text>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel={'Delete knowledge document ' + document.name} onPress={() => onDeleteKnowledge(document.id)} style={styles.historyDelete}>
+              <Text style={styles.historyDeleteText}>×</Text>
+            </Pressable>
+          </View>
+        ))}
     </View>
     <View style={styles.settingPanel}>
       <Text style={styles.settingTitle}>VOICE TRANSCRIPTION</Text>
@@ -368,6 +388,7 @@ export default function App() {
   const [engineStatus, setEngineStatus] = useState<EngineStatus>('unloaded');
   const [busy, setBusy] = useState(false);
   const [generationSettings, setGenerationSettings] = useState<GenerationSettings>(DEFAULT_GENERATION_SETTINGS);
+  const [knowledgeDocuments, setKnowledgeDocuments] = useState<KnowledgeDocumentInfo[]>([]);
 
   useEffect(() => {
     getSavedModelPath().then(setModelPath).catch(() => {});
@@ -376,6 +397,7 @@ export default function App() {
     getSavedWhisperModelPath().then(setWhisperModelPath).catch(() => {});
     loadConversations().then(setConversations).catch(() => {});
     loadGenerationSettings().then(setGenerationSettings).catch(() => {});
+    listKnowledgeDocuments().then(setKnowledgeDocuments).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -541,8 +563,18 @@ export default function App() {
   const importKnowledge = async () => {
     try {
       const name = await importKnowledgeDocument();
-      if (name) Alert.alert('Knowledge added', name + ' is now searchable by PRIM during local conversations.');
+      if (name) { setKnowledgeDocuments(await listKnowledgeDocuments()); Alert.alert('Knowledge added', name + ' is now searchable by PRIM during local conversations.'); }
     } catch (error) { Alert.alert('Document import failed', error instanceof Error ? error.message : String(error)); }
+  };
+  const removeKnowledge = (id: string) => {
+    const document = knowledgeDocuments.find(item => item.id === id);
+    Alert.alert('Delete document?', 'Remove ' + (document?.name || 'this document') + ' from PRIM knowledge?', [
+      {text: 'Cancel', style: 'cancel'},
+      {text: 'Delete', style: 'destructive', onPress: () => {
+        deleteKnowledgeDocument(id).then(() => listKnowledgeDocuments().then(setKnowledgeDocuments))
+          .catch(error => Alert.alert('Delete failed', String(error)));
+      }},
+    ]);
   };
   const attachNotice = () => Alert.alert('ATTACHMENT', 'Choose an available input method.', [
     {text: 'Import knowledge document', onPress: () => { void importKnowledge(); }},
@@ -556,7 +588,7 @@ export default function App() {
     <View style={styles.body}>
       {tab === 'chat' && <ChatScreen messages={messages} onSend={sendMessage} onAttach={attachNotice} connected={engineStatus === 'ready' || engineStatus === 'generating'} generating={engineStatus === 'generating'} onStop={stopGeneration} voiceDraft={voiceDraft}/>}
       {tab === 'history' && <HistoryScreen conversations={conversations} onOpen={openConversation} onNew={startNewConversation} onDelete={removeConversation}/>}
-      {tab === 'settings' && <SettingsScreen modelPath={modelPath} engineStatus={engineStatus} busy={busy} onImport={importModel} onLoad={loadModel} onUnload={unloadModel} whisperModelPath={whisperModelPath} voiceBusy={voiceBusy} onImportWhisper={importVoiceModel} models={models} onSelectModel={selectModel} onDeleteModel={removeModel} device={device} generationSettings={generationSettings} onAdjustGeneration={adjustGeneration}/>}
+      {tab === 'settings' && <SettingsScreen modelPath={modelPath} engineStatus={engineStatus} busy={busy} onImport={importModel} onLoad={loadModel} onUnload={unloadModel} whisperModelPath={whisperModelPath} voiceBusy={voiceBusy} onImportWhisper={importVoiceModel} models={models} onSelectModel={selectModel} onDeleteModel={removeModel} device={device} generationSettings={generationSettings} onAdjustGeneration={adjustGeneration} knowledgeDocuments={knowledgeDocuments} onDeleteKnowledge={removeKnowledge}/>}
     </View>
     <View style={styles.bottomBar}>
       <TabButton label="CHAT" glyph="⌂" active={tab === 'chat'} onPress={() => setTab('chat')}/>
