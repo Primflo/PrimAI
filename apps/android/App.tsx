@@ -15,6 +15,7 @@ import {
 
 import {colors, radius} from './src/theme';
 import WebView from 'react-native-webview';
+import Markdown from '@ronradtke/react-native-markdown-display';
 import {getSavedModelPath, importGgufModel, listGgufModels, deleteGgufModel, setActiveModelPath, type LocalModel} from './src/services/modelLibrary';
 import {getDeviceCapabilities, formatBytes, type DeviceCapabilities} from './src/services/deviceCapabilities';
 import {localLlamaEngine, type EngineStatus, type PrimChatMessage} from './src/services/localLlamaEngine';
@@ -85,7 +86,7 @@ function ChatBubble({message}: {message: Message}) {
     <View style={[styles.messageRow, isUser ? styles.messageRight : styles.messageLeft]}>
       {!isUser && <Text style={styles.messageAvatar}>P</Text>}
       <View style={[styles.bubble, isUser ? styles.userBubble : styles.assistantBubble]}>
-        <Text style={styles.bubbleText}>{message.text}</Text>
+        {isUser ? <Text style={styles.bubbleText}>{message.text}</Text> : <Markdown style={markdownStyles}>{message.text}</Markdown>}
       </View>
     </View>
   );
@@ -170,7 +171,7 @@ function ChatScreen({
       <View style={styles.composer}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Attach image"
+          accessibilityLabel="Add attachment"
           onPress={onAttach}
           style={({pressed}) => [styles.attachButton, pressed && styles.pressed]}>
           <Text style={styles.attachGlyph}>＋</Text>
@@ -396,6 +397,7 @@ export default function App() {
     finally { setBusy(false); }
   };
   const sendMessage = async (value: string) => {
+    setVoiceDraft('');
     if (engineStatus !== 'ready') { Alert.alert('No model loaded', 'Import a GGUF model in Settings and load it before chatting.'); return; }
     const user: Message = {id: String(Date.now()), text: value, role: 'user'};
     const assistantId = String(Date.now() + 1);
@@ -502,6 +504,23 @@ export default function App() {
     </View>
   </View>;
 }
+
+const markdownStyles = StyleSheet.create({
+  body: {color: colors.text, fontSize: 14, lineHeight: 21},
+  paragraph: {marginTop: 0, marginBottom: 9},
+  heading1: {color: colors.text, fontSize: 20, fontWeight: '900', marginTop: 12, marginBottom: 8},
+  heading2: {color: colors.text, fontSize: 17, fontWeight: '800', marginTop: 10, marginBottom: 7},
+  heading3: {color: colors.text, fontSize: 15, fontWeight: '800', marginTop: 8, marginBottom: 6},
+  strong: {color: '#FFFFFF', fontWeight: '900'},
+  em: {color: '#E6E0E2', fontStyle: 'italic'},
+  link: {color: colors.red},
+  bullet_list: {marginBottom: 8},
+  ordered_list: {marginBottom: 8},
+  list_item: {marginBottom: 3},
+  code_inline: {color: '#FF9AA3', backgroundColor: '#24151A'},
+  code_block: {color: '#E8E8EA', backgroundColor: '#090A0D', borderColor: colors.border, borderWidth: 1, borderRadius: 8, padding: 10},
+  blockquote: {backgroundColor: '#17171A', borderLeftColor: colors.red, borderLeftWidth: 3, paddingHorizontal: 10},
+});
 
 const styles = StyleSheet.create({
   root: {flex: 1, backgroundColor: colors.background},
