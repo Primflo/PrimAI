@@ -1,6 +1,7 @@
-import React, {useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {
-  Animated,
+  Alert,
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,6 +15,8 @@ import {
 
 import {colors, radius} from './src/theme';
 import WebView from 'react-native-webview';
+import {getSavedModelPath, importGgufModel} from './src/services/modelLibrary';
+import {localLlamaEngine, type EngineStatus, type PrimChatMessage} from './src/services/localLlamaEngine';
 
 type Tab = 'chat' | 'history' | 'settings';
 type Message = {id: string; text: string; role: 'user' | 'assistant'};
@@ -56,7 +59,7 @@ function BrandMark() {
       </View>
       <View>
         <Text style={styles.brandName}>PRIM</Text>
-        <Text style={styles.brandSubtitle}>PERSONAL AI</Text>
+        <Text style={styles.brandSubtitle}>PRITAM</Text>
       </View>
     </View>
   );
@@ -89,10 +92,16 @@ function ChatScreen({
   messages,
   onSend,
   onAttach,
+  connected,
+  generating,
+  onStop,
 }: {
   messages: Message[];
   onSend: (value: string) => void;
   onAttach: () => void;
+  connected: boolean;
+  generating: boolean;
+  onStop: () => void;
 }) {
   const [draft, setDraft] = useState('');
   const scroll = useRef<ScrollView>(null);
@@ -111,7 +120,7 @@ function ChatScreen({
       style={styles.chatScreen}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={8}>
-      <StatusStrip connected={false} />
+      <StatusStrip connected={connected} />
       {messages.length === 0 ? (
         <ScrollView
           contentContainerStyle={styles.welcomeScroll}
@@ -147,7 +156,7 @@ function ChatScreen({
           {messages.map(message => <ChatBubble key={message.id} message={message} />)}
           <View style={styles.engineNotice}>
             <Text style={styles.engineNoticeText}>
-              The local AI engine is not connected yet. Your message is shown in the interface only.
+              {connected ? (generating ? 'PRIM is generating a local response…' : 'Your conversation is running on this device.') : 'Import a GGUF model in Settings, then load it to enable local chat.'}
             </Text>
           </View>
         </ScrollView>
@@ -174,10 +183,10 @@ function ChatScreen({
         />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Send message"
-          onPress={send}
+          accessibilityLabel={generating ? 'Stop generation' : 'Send message'}
+          onPress={generating ? onStop : send}
           style={({pressed}) => [styles.sendButton, pressed && styles.sendPressed]}>
-          <Text style={styles.sendGlyph}>↑</Text>
+          <Text style={styles.sendGlyph}>{generating ? '■' : '↑'}</Text>
         </Pressable>
       </View>
       <Text style={styles.privacyLine}>LOCAL FIRST  ·  YOUR DATA STAYS ON YOUR DEVICE</Text>
@@ -198,31 +207,30 @@ function HistoryScreen() {
   );
 }
 
-function SettingsScreen() {
-  const rows = [
-    ['LOCAL MODEL', 'Model import and runtime controls'],
-    ['PRIVACY', 'On-device storage and permissions'],
-    ['APPEARANCE', 'PRIM dark interface'],
-    ['ABOUT PRIM', 'Version and open-source notices'],
-  ];
-  return (
-    <ScrollView contentContainerStyle={styles.settingsPage}>
-      <Text style={styles.pageTitle}>SETTINGS</Text>
-      <Text style={styles.pageDescription}>Configure your local PRIM workspace.</Text>
-      {rows.map(([title, subtitle]) => (
-        <View key={title} style={styles.settingRow}>
-          <View style={styles.settingCopy}>
-            <Text style={styles.settingTitle}>{title}</Text>
-            <Text style={styles.settingSubtitle}>{subtitle}</Text>
-          </View>
-          <Text style={styles.settingArrow}>›</Text>
-        </View>
-      ))}
-      <View style={styles.settingsFootnote}>
-        <Text style={styles.settingsFootnoteText}>MODEL CONTROLS WILL APPEAR WHEN THE ANDROID RUNTIME IS CONNECTED.</Text>
-      </View>
-    </ScrollView>
-  );
+function SettingsScreen({modelPath, engineStatus, busy, onImport, onLoad, onUnload}: {
+  modelPath: string | null; engineStatus: EngineStatus; busy: boolean;
+  onImport: () => void; onLoad: () => void; onUnload: () => void;
+}) {
+  const status = engineStatus === 'ready' ? 'MODEL READY' : engineStatus === 'loading' ? 'LOADING MODEL…' : engineStatus === 'generating' ? 'GENERATING' : engineStatus === 'error' ? 'ENGINE ERROR' : 'NO MODEL LOADED';
+  return <ScrollView contentContainerStyle={styles.settingsPage}>
+    <Text style={styles.pageTitle}>SETTINGS</Text>
+    <Text style={styles.pageDescription}>Manage the local PRIM runtime and device preferences.</Text>
+    <View style={styles.settingPanel}>
+      <Text style={styles.settingTitle}>LOCAL MODEL</Text>
+      <Text style={styles.settingSubtitle}>{status}</Text>
+      <Text style={styles.modelPathText}>{modelPath ? modelPath.split('/').pop() : 'No GGUF model imported yet.'}</Text>
+      <Pressable disabled={busy} onPress={onImport} style={({pressed}) => [styles.settingAction, pressed && styles.pressed, busy && styles.actionDisabled]}>
+        {busy ? <ActivityIndicator color={colors.red}/> : <Text style={styles.settingActionText}>IMPORT GGUF MODEL</Text>}
+      </Pressable>
+      {modelPath && engineStatus !== 'ready' && <Pressable disabled={busy} onPress={onLoad} style={styles.settingAction}><Text style={styles.settingActionText}>LOAD MODEL</Text></Pressable>}
+      {engineStatus === 'ready' && <Pressable disabled={busy} onPress={onUnload} style={[styles.settingAction, styles.secondaryAction]}><Text style={styles.settingActionText}>UNLOAD MODEL</Text></Pressable>}
+      <Text style={styles.settingHelp}>Models are stored in PRIM's private app storage. The initial runtime uses CPU mode.</Text>
+    </View>
+    <View style={styles.settingPanel}><Text style={styles.settingTitle}>PRIVACY</Text><Text style={styles.settingSubtitle}>Model files are kept in app-private storage. Uninstalling PRIM may remove local data.</Text></View>
+    <View style={styles.settingPanel}><Text style={styles.settingTitle}>APPEARANCE</Text><Text style={styles.settingSubtitle}>Graphite interface with neon-red accents. Additional appearance controls are not implemented yet.</Text></View>
+    <View style={styles.settingPanel}><Text style={styles.settingTitle}>ABOUT PRIM</Text><Text style={styles.settingSubtitle}>PRITAM · Android foundation · Version 0.1.2</Text></View>
+    <View style={styles.settingsFootnote}><Text style={styles.settingsFootnoteText}>VISION, VOICE, DOCUMENTS AND ADVANCED SETTINGS WILL BE ADDED IN THEIR DEVELOPMENT PHASES.</Text></View>
+  </ScrollView>;
 }
 
 function TabButton({
@@ -251,53 +259,59 @@ function TabButton({
 export default function App() {
   const [tab, setTab] = useState<Tab>('chat');
   const [messages, setMessages] = useState<Message[]>([]);
+  const [modelPath, setModelPath] = useState<string | null>(null);
+  const [engineStatus, setEngineStatus] = useState<EngineStatus>('unloaded');
+  const [busy, setBusy] = useState(false);
 
-  const addMessage = (text: string) => {
-    setMessages(current => [
-      ...current,
-      {id: String(Date.now()), text, role: 'user'},
-    ]);
+  useEffect(() => { getSavedModelPath().then(setModelPath).catch(() => {}); }, []);
+
+  const importModel = async () => {
+    try { setBusy(true); const item = await importGgufModel(); if (item) { setModelPath(item.path); Alert.alert('Model imported', item.name + ' is ready to load.'); } }
+    catch (e) { Alert.alert('Import failed', e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
   };
-
-  const attachNotice = () => {
-    // Image selection is intentionally deferred until the vision phase.
-    setMessages(current => [
-      ...current,
-      {
-        id: String(Date.now()),
-        text: 'Image attachments will be enabled with compatible vision-model support.',
-        role: 'assistant',
-      },
-    ]);
-    setTab('chat');
+  const loadModel = async () => {
+    if (!modelPath) return;
+    try { setBusy(true); setEngineStatus('loading'); await localLlamaEngine.load(modelPath); setEngineStatus('ready'); Alert.alert('PRIM is ready', 'The local model loaded successfully.'); }
+    catch (e) { setEngineStatus('error'); Alert.alert('Model load failed', e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
   };
+  const unloadModel = async () => {
+    try { setBusy(true); await localLlamaEngine.unload(); setEngineStatus('unloaded'); }
+    catch (e) { Alert.alert('Unload failed', e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  };
+  const sendMessage = async (value: string) => {
+    if (engineStatus !== 'ready') { Alert.alert('No model loaded', 'Import a GGUF model in Settings and load it before chatting.'); return; }
+    const user: Message = {id: String(Date.now()), text: value, role: 'user'};
+    const assistantId = String(Date.now() + 1);
+    setMessages(current => [...current, user, {id: assistantId, text: '', role: 'assistant'}]);
+    setEngineStatus('generating');
+    const history: PrimChatMessage[] = [...messages, user].map(m => ({role: m.role, content: m.text}));
+    try {
+      await localLlamaEngine.generate(history, token => setMessages(current => current.map(m => m.id === assistantId ? {...m, text: m.text + token} : m)));
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : String(e);
+      setMessages(current => current.map(m => m.id === assistantId ? {...m, text: 'Generation failed: ' + reason} : m));
+    } finally { setEngineStatus(localLlamaEngine.getStatus()); }
+  };
+  const stopGeneration = async () => { await localLlamaEngine.stop(); setEngineStatus(localLlamaEngine.getStatus()); };
+  const attachNotice = () => Alert.alert('Vision support', 'Image attachments will be enabled with vision-model integration.');
 
-  return (
-    <View style={styles.root}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.background} />
-      <View style={styles.header}>
-        <BrandMark />
-        <View style={styles.headerRight}>
-          <View style={styles.offlinePill}>
-            <View style={styles.offlineDot} />
-            <Text style={styles.offlineText}>LOCAL</Text>
-          </View>
-        </View>
-      </View>
-      <View style={styles.body}>
-        {tab === 'chat' && (
-          <ChatScreen messages={messages} onSend={addMessage} onAttach={attachNotice} />
-        )}
-        {tab === 'history' && <HistoryScreen />}
-        {tab === 'settings' && <SettingsScreen />}
-      </View>
-      <View style={styles.bottomBar}>
-        <TabButton label="CHAT" glyph="⌂" active={tab === 'chat'} onPress={() => setTab('chat')} />
-        <TabButton label="HISTORY" glyph="◷" active={tab === 'history'} onPress={() => setTab('history')} />
-        <TabButton label="SETTINGS" glyph="⚙" active={tab === 'settings'} onPress={() => setTab('settings')} />
-      </View>
+  return <View style={styles.root}>
+    <StatusBar barStyle="light-content" backgroundColor={colors.background}/>
+    <View style={styles.header}><BrandMark/><View style={styles.headerRight}><View style={styles.offlinePill}><View style={styles.offlineDot}/><Text style={styles.offlineText}>LOCAL</Text></View></View></View>
+    <View style={styles.body}>
+      {tab === 'chat' && <ChatScreen messages={messages} onSend={sendMessage} onAttach={attachNotice} connected={engineStatus === 'ready' || engineStatus === 'generating'} generating={engineStatus === 'generating'} onStop={stopGeneration}/>}
+      {tab === 'history' && <HistoryScreen/>}
+      {tab === 'settings' && <SettingsScreen modelPath={modelPath} engineStatus={engineStatus} busy={busy} onImport={importModel} onLoad={loadModel} onUnload={unloadModel}/>}
     </View>
-  );
+    <View style={styles.bottomBar}>
+      <TabButton label="CHAT" glyph="⌂" active={tab === 'chat'} onPress={() => setTab('chat')}/>
+      <TabButton label="HISTORY" glyph="◷" active={tab === 'history'} onPress={() => setTab('history')}/>
+      <TabButton label="SETTINGS" glyph="⚙" active={tab === 'settings'} onPress={() => setTab('settings')}/>
+    </View>
+  </View>;
 }
 
 const styles = StyleSheet.create({
@@ -497,6 +511,13 @@ const styles = StyleSheet.create({
   comingSoon: {marginTop: 22, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, paddingVertical: 9},
   comingSoonText: {color: colors.red, fontSize: 9, fontWeight: '800', letterSpacing: 1},
   settingsPage: {paddingHorizontal: 18, paddingTop: 27, paddingBottom: 30},
+  settingPanel: {padding: 14, marginTop: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface},
+  modelPathText: {color: colors.text, fontSize: 11, marginTop: 12},
+  settingAction: {minHeight: 42, marginTop: 12, borderRadius: 11, borderWidth: 1, borderColor: '#71303A', backgroundColor: '#291319', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12},
+  secondaryAction: {backgroundColor: colors.surfaceRaised, borderColor: colors.border},
+  settingActionText: {color: colors.red, fontSize: 10, fontWeight: '900', letterSpacing: 1},
+  settingHelp: {color: colors.muted, fontSize: 10, lineHeight: 15, marginTop: 12},
+  actionDisabled: {opacity: 0.55},
   settingRow: {minHeight: 72, paddingHorizontal: 14, marginTop: 10, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center'},
   settingCopy: {flex: 1},
   settingTitle: {color: colors.text, fontSize: 11, fontWeight: '900', letterSpacing: 0.8},
