@@ -12,19 +12,21 @@ export type DeviceCapabilities = {
 };
 
 export async function getDeviceCapabilities(): Promise<DeviceCapabilities> {
-  const [deviceId, androidVersion, abis, totalMemoryBytes, freeStorageBytes, cores] =
+  const [deviceId, androidVersion, abis, totalMemoryBytes, freeStorageBytes] =
     await Promise.all([
       DeviceInfo.getDeviceId(),
       DeviceInfo.getSystemVersion(),
       DeviceInfo.supportedAbis(),
       DeviceInfo.getTotalMemory(),
       DeviceInfo.getFreeDiskStorage(),
-      DeviceInfo.getNumberOfProcessors(),
     ]);
 
   const memoryGiB = totalMemoryBytes / (1024 ** 3);
   const memoryClass = memoryGiB < 4 ? 'low' : memoryGiB < 8 ? 'standard' : 'high';
   const recommendedContext = memoryGiB < 4 ? 1024 : memoryGiB < 8 ? 2048 : 4096;
+
+  // react-native-device-info does not expose a portable processor-count API
+  // on every supported Android build. Keep a conservative CPU default.
   return {
     deviceId,
     androidVersion,
@@ -32,7 +34,7 @@ export async function getDeviceCapabilities(): Promise<DeviceCapabilities> {
     totalMemoryBytes,
     freeStorageBytes,
     recommendedContext,
-    recommendedThreads: Math.max(2, Math.min(6, cores || 4)),
+    recommendedThreads: 4,
     memoryClass,
   };
 }
