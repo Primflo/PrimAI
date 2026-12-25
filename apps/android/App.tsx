@@ -425,7 +425,10 @@ export default function App() {
     listGgufModels().then(setModels).catch(() => {});
     getDeviceCapabilities().then(setDevice).catch(() => {});
     getSavedWhisperModelPath().then(setWhisperModelPath).catch(() => {});
-    loadConversations().then(async loaded => {\n      setConversations(loaded);\n      await cleanupUnreferencedImageAttachments(loaded).catch(() => {});\n    }).catch(() => {});
+    loadConversations().then(async loaded => {
+      setConversations(loaded);
+      await cleanupUnreferencedImageAttachments(loaded).catch(() => {});
+    }).catch(() => {});
     loadGenerationSettings().then(setGenerationSettings).catch(() => {});
     listKnowledgeDocuments().then(setKnowledgeDocuments).catch(() => {});
     getVisionProjectorPath().then(setProjectorPath).catch(() => {});
@@ -583,7 +586,12 @@ export default function App() {
       {text: 'Delete', style: 'destructive', onPress: () => {
         deleteConversation(id).then(async () => {
           setConversations(current => current.filter(item => item.id !== id));
-          if (activeConversationId === id) startNewConversation();\n          const remaining = conversations.filter(item => item.id !== id);\n          const liveMessages = activeConversationId !== id && messages.length > 0\n            ? [{messages: messages.map(message => ({imageUri: message.imageUri}))}]\n            : [];\n          await cleanupUnreferencedImageAttachments([...remaining, ...liveMessages], [selectedImage?.uri]);
+          if (activeConversationId === id) startNewConversation();
+          const remaining = conversations.filter(item => item.id !== id);
+          const liveMessages = activeConversationId !== id && messages.length > 0
+            ? [{messages: messages.map(message => ({imageUri: message.imageUri}))}]
+            : [];
+          await cleanupUnreferencedImageAttachments([...remaining, ...liveMessages], [selectedImage?.uri]);
         }).catch(error => Alert.alert('Delete failed', String(error)));
       }},
     ]);
@@ -644,7 +652,12 @@ export default function App() {
   const attachImage = async () => {
     try {
       const image = await pickImageAttachment();
-      if (image) {\n        const previous = selectedImage?.uri;\n        setSelectedImage(image);\n        await cleanupUnreferencedImageAttachments(conversations, [image.uri, ...messages.map(message => message.imageUri)]);\n        if (previous && previous !== image.uri) await deleteImageAttachment(previous).catch(() => {});\n      }
+      if (image) {
+        const previous = selectedImage?.uri;
+        setSelectedImage(image);
+        await cleanupUnreferencedImageAttachments(conversations, [image.uri, ...messages.map(message => message.imageUri)]);
+        if (previous && previous !== image.uri) await deleteImageAttachment(previous).catch(() => {});
+      }
     } catch (error) {
       Alert.alert('Image import failed', error instanceof Error ? error.message : String(error));
     }
@@ -660,7 +673,11 @@ export default function App() {
     <StatusBar barStyle="light-content" backgroundColor={colors.background}/>
     <View style={styles.header}><BrandMark/><View style={styles.headerRight}><View style={styles.offlinePill}><View style={styles.offlineDot}/><Text style={styles.offlineText}>LOCAL</Text></View></View></View>
     <View style={styles.body}>
-      {tab === 'chat' && <ChatScreen messages={messages} onSend={sendMessage} onAttach={attachNotice} connected={engineStatus === 'ready' || engineStatus === 'generating'} generating={engineStatus === 'generating'} onStop={stopGeneration} voiceDraft={voiceDraft} selectedImage={selectedImage} onClearImage={() => {\n        const uri = selectedImage?.uri;\n        setSelectedImage(null);\n        if (uri) void cleanupUnreferencedImageAttachments(conversations, messages.map(message => message.imageUri)).then(() => deleteImageAttachment(uri)).catch(() => {});\n      }}/>}
+      {tab === 'chat' && <ChatScreen messages={messages} onSend={sendMessage} onAttach={attachNotice} connected={engineStatus === 'ready' || engineStatus === 'generating'} generating={engineStatus === 'generating'} onStop={stopGeneration} voiceDraft={voiceDraft} selectedImage={selectedImage} onClearImage={() => {
+        const uri = selectedImage?.uri;
+        setSelectedImage(null);
+        if (uri) void cleanupUnreferencedImageAttachments(conversations, messages.map(message => message.imageUri)).then(() => deleteImageAttachment(uri)).catch(() => {});
+      }}/>}
       {tab === 'history' && <HistoryScreen conversations={conversations} onOpen={openConversation} onNew={startNewConversation} onDelete={removeConversation}/>}
       {tab === 'settings' && <SettingsScreen modelPath={modelPath} engineStatus={engineStatus} busy={busy} onImport={importModel} onLoad={loadModel} onUnload={unloadModel} whisperModelPath={whisperModelPath} voiceBusy={voiceBusy} onImportWhisper={importVoiceModel} models={models} onSelectModel={selectModel} onDeleteModel={removeModel} device={device} generationSettings={generationSettings} onAdjustGeneration={adjustGeneration} knowledgeDocuments={knowledgeDocuments} onDeleteKnowledge={removeKnowledge} projectorPath={projectorPath} onImportProjector={importProjector}/>}
     </View>
