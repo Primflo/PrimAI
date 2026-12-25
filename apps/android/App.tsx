@@ -52,6 +52,10 @@ function HeartOrb({compact = false}: {compact?: boolean}) {
           style={webStyle}
           containerStyle={webStyle}
           onError={() => setFailed(true)}
+          onRenderProcessGone={() => {
+            setFailed(true);
+            return true;
+          }}
         />
       ) : (
         <View style={[styles.orbFallback, compact && styles.orbFallbackCompact]}>
@@ -138,11 +142,11 @@ function ChatScreen({
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={8}>
       <StatusStrip connected={connected} />
-      <HeartOrb compact={messages.length > 0} />
       {messages.length === 0 ? (
         <ScrollView
           contentContainerStyle={styles.welcomeScroll}
           keyboardShouldPersistTaps="handled">
+          <HeartOrb />
           <Text style={styles.heroTitle}>YOUR INTELLIGENCE.</Text>
           <Text style={styles.heroAccent}>YOUR DEVICE. YOUR CONTROL.</Text>
           <Text style={styles.heroDescription}>
@@ -170,6 +174,7 @@ function ChatScreen({
           contentContainerStyle={styles.messageContent}
           keyboardShouldPersistTaps="handled"
           onContentSizeChange={() => scroll.current?.scrollToEnd({animated: true})}>
+          <HeartOrb compact />
           {messages.map(message => <ChatBubble key={message.id} message={message} />)}
           <View style={styles.engineNotice}>
             <Text style={styles.engineNoticeText}>
@@ -777,11 +782,11 @@ const styles = StyleSheet.create({
     paddingBottom: 26,
   },
   orbStage: {width: 230, height: 230, alignItems: 'center', justifyContent: 'center', marginBottom: 9, overflow: 'hidden'},
-  orbStageCompact: {width: 116, height: 116, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', marginTop: 4, marginBottom: 2, overflow: 'hidden'},
+  orbStageCompact: {width: 150, height: 150, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', marginTop: 12, marginBottom: 16, overflow: 'hidden'},
   orbWebView: {width: 230, height: 230, backgroundColor: 'transparent'},
-  orbWebViewCompact: {width: 116, height: 116, backgroundColor: 'transparent'},
+  orbWebViewCompact: {width: 150, height: 150, backgroundColor: 'transparent'},
   orbFallback: {width: 190, height: 190, borderRadius: 95, borderWidth: 1, borderColor: colors.red, alignItems: 'center', justifyContent: 'center'},
-  orbFallbackCompact: {width: 96, height: 96, borderRadius: 48},
+  orbFallbackCompact: {width: 124, height: 124, borderRadius: 62},
   orbFallbackText: {color: colors.red, fontSize: 9, fontWeight: '800', letterSpacing: 1},
   orbGlow: {
     position: 'absolute',
@@ -853,7 +858,7 @@ const styles = StyleSheet.create({
   featureTitle: {color: colors.text, fontSize: 12, fontWeight: '800'},
   featureText: {color: colors.muted, fontSize: 10, marginTop: 4},
   messageList: {flex: 1},
-  messageContent: {paddingHorizontal: 16, paddingTop: 18, paddingBottom: 18},
+  messageContent: {flexGrow: 1, justifyContent: 'center', paddingHorizontal: 16, paddingTop: 18, paddingBottom: 18},
   messageRow: {flexDirection: 'row', alignItems: 'flex-end', marginBottom: 13, gap: 8},
   messageLeft: {justifyContent: 'flex-start'},
   messageRight: {justifyContent: 'flex-end'},
