@@ -1,8 +1,10 @@
 <resources>
-    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+    <!-- ReactActivity uses AppCompatActivity, so the app theme must inherit AppCompat. -->
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:statusBarColor">#0B0D12</item>
         <item name="android:navigationBarColor">#0B0D12</item>
+        <item name="android:windowActionModeOverlay">true</item>
     </style>
 </resources>
