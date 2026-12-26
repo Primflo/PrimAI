@@ -216,6 +216,7 @@ class PrimWindow(QWidget):
             saved_colors = {}
         self.reply_colors = {**default_colors, **saved_colors}
         self.selected_model = str(self.ui_settings.get("selected_model", ""))
+        self.selected_projector = str(self.ui_settings.get("selected_projector", ""))
         self.model_server_pid_file = MEMORY_DIR / "llama-server.pid"
         self.important_color = self.reply_colors["important"]
         (MEMORY_DIR / "color_debug.log").open("a", encoding="utf-8").write(
@@ -983,6 +984,15 @@ class PrimWindow(QWidget):
         if not model_path.is_file():
             QMessageBox.warning(self, 'Model not found', 'Model file is missing:\n' + str(model_path))
             return False
+        projector_path = None
+        if self.selected_projector.strip():
+            projector_path = Path(self.selected_projector).expanduser()
+            if not projector_path.is_absolute():
+                projector_path = MODEL_DIR / projector_path
+            if not projector_path.is_file():
+                QMessageBox.warning(self, 'Projection model not found', 'Selected projection model is missing:\n' + str(projector_path))
+                return False
+            projector_path = projector_path.resolve()
         try:
             with urllib.request.urlopen(AI_URL.rsplit('/', 2)[0] + '/models', timeout=1):
                 if self._managed_server_pid() is None:
@@ -992,9 +1002,8 @@ class PrimWindow(QWidget):
             pass
         self._stop_managed_model_server()
         command = [str(LLAMA_SERVER_BIN), '--model', str(model_path), '--host', '127.0.0.1', '--port', '8080', '-c', '8192', '-t', '4', '-tb', '4', '-b', '512', '-ub', '128', '--parallel', '1', '--jinja']
-        projectors = sorted(p for p in model_path.parent.glob('*.gguf') if 'mmproj' in p.name.lower())
-        if projectors:
-            command.extend(['--mmproj', str(projectors[0])])
+        if projector_path is not None:
+            command.extend(['--mmproj', str(projector_path)])
         MEMORY_DIR.mkdir(parents=True, exist_ok=True)
         log_file = (MEMORY_DIR / 'llama-server.log').open('ab')
         try:
@@ -1005,7 +1014,7 @@ class PrimWindow(QWidget):
             return False
         log_file.close()
         self.model_server_pid_file.write_text(str(process.pid), encoding='utf-8')
-        self.chat_output.appendPlainText('PRIM: Starting model ' + model_path.name + '.\nServer log: ' + str(MEMORY_DIR / 'llama-server.log') + '\n')
+        self.chat_output.appendPlainText('PRIM: Starting AI model ' + model_path.name + ((' with projection model ' + projector_path.name) if projector_path else '') + '.\nServer log: ' + str(MEMORY_DIR / 'llama-server.log') + '\n')
         return True
 
     def start_saved_model(self):
@@ -1013,7 +1022,7 @@ class PrimWindow(QWidget):
         if not saved:
             models = self._model_files()
             if not models:
-                self.chat_output.appendPlainText('PRIM: Choose a GGUF model in Settings.\\n')
+                self.chat_output.appendPlainText('PRIM: Choose an AI main model in Settings.\\n')
                 return
             selected = models[0]
             self.selected_model = str(selected.resolve())
@@ -1024,26 +1033,51 @@ class PrimWindow(QWidget):
             if not selected.is_absolute():
                 selected = MODEL_DIR / selected
         if not selected.is_file():
-            self.chat_output.appendPlainText('PRIM: Saved model file not found: ' + str(selected) + '\\nChoose it again in Settings.\\n')
+            self.chat_output.appendPlainText('PRIM: Saved AI main model not found: ' + str(selected) + '\\nChoose it again in Settings.\\n')
             return
         selected = selected.resolve()
+        if self.selected_projector.strip():
+            projector = Path(self.selected_projector).expanduser()
+            if not projector.is_absolute():
+                projector = MODEL_DIR / projector
+            if not projector.is_file():
+                self.chat_output.appendPlainText('PRIM: Saved projection model not found: ' + str(projector) + '\\nChoose it again in Settings.\\n')
+                return
+            self.selected_projector = str(projector.resolve())
         pid = self._managed_server_pid()
         if pid is not None:
             try:
                 cmdline = Path('/proc/' + str(pid) + '/cmdline').read_bytes().decode('utf-8', errors='ignore')
-                if str(selected) in cmdline:
+                expected_projector = self.selected_projector
+                if str(selected) in cmdline and (not expected_projector or expected_projector in cmdline):
                     return
             except OSError:
                 pass
         self._start_model_server(selected)
 
     def open_settings(self):
-        current = self.selected_model
+        choices = ['AI Main Model', 'Projection Model']
+        choice, accepted = QInputDialog.getItem(
+            self, 'PRIM Settings', 'Choose what to configure:',
+            choices, 0, False
+        )
+        if not accepted:
+            return
+
+        if choice == 'AI Main Model':
+            current = self.selected_model
+            title = 'Choose AI main model'
+            setting_key = 'selected_model'
+        else:
+            current = self.selected_projector
+            title = 'Choose projection model (mmproj)'
+            setting_key = 'selected_projector'
+
         if current and not Path(current).is_absolute():
             current = str(MODEL_DIR / current)
         start_dir = str(Path(current).expanduser().parent) if current else str(Path.home())
         filename, _ = QFileDialog.getOpenFileName(
-            self, 'Choose AI model', start_dir,
+            self, title, start_dir,
             'GGUF model files (*.gguf);;All files (*)'
         )
         if not filename:
@@ -1052,11 +1086,33 @@ class PrimWindow(QWidget):
         if not chosen_path.is_file() or chosen_path.suffix.lower() != '.gguf':
             QMessageBox.warning(self, 'Invalid model', 'Please choose a valid .gguf model file.')
             return
-        self.selected_model = str(chosen_path)
+        if setting_key == 'selected_projector' and 'mmproj' not in chosen_path.name.lower():
+            answer = QMessageBox.question(
+                self, 'Confirm projection model',
+                'The selected filename does not contain “mmproj”. Use it as the projection model anyway?'
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+
+        previous_model = self.selected_model
+        if setting_key == 'selected_model':
+            self.selected_model = str(chosen_path)
+        else:
+            self.selected_projector = str(chosen_path)
         self.ui_settings['selected_model'] = self.selected_model
+        self.ui_settings['selected_projector'] = self.selected_projector
         self.save_ui_settings()
-        if self._start_model_server(chosen_path):
-            self.chat_output.appendPlainText('PRIM: Saved model selection: ' + chosen_path.name + '\\n')
+
+        main_path = Path(self.selected_model).expanduser() if self.selected_model else None
+        if main_path and not main_path.is_absolute():
+            main_path = MODEL_DIR / main_path
+        if main_path and main_path.is_file():
+            if self._start_model_server(main_path.resolve()):
+                label = 'AI main model' if setting_key == 'selected_model' else 'projection model'
+                self.chat_output.appendPlainText('PRIM: Saved ' + label + ': ' + chosen_path.name + '\\n')
+        elif setting_key == 'selected_projector':
+            self.chat_output.appendPlainText('PRIM: Projection model saved. Choose an AI main model to start PRIM.\\n')
+
     def toggle_sidebar(self):
         self.session_sidebar.setVisible(not self.session_sidebar.isVisible())
 
