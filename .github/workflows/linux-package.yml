@@ -1,0 +1,44 @@
+name: PRIM Linux source package
+
+on:
+  push:
+    branches: [integration/android-linux]
+    paths:
+      - "linux/**"
+      - ".github/workflows/linux-package.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package-linux:
+    name: Build Linux source bundle
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Create source archive
+        run: |
+          mkdir -p dist
+          tar --exclude='linux/memory/*' --exclude='linux/**/__pycache__' -czf dist/prim-linux-source.tar.gz linux
+          sha256sum dist/prim-linux-source.tar.gz > dist/prim-linux-source.tar.gz.sha256
+      - name: Publish rolling Linux release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: linux-latest
+          target_commitish: ${{ github.sha }}
+          name: PRIM Linux Source Package (latest)
+          body: |
+            Latest PRIM Ubuntu/Linux source bundle from integration/android-linux.
+
+            This is a source package, not a self-contained AppImage or DEB.
+            Install Python/PySide6, provide llama.cpp at the documented path,
+            and supply your own GGUF model and projector files. See the repository README.
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/prim-linux-source.tar.gz
+            dist/prim-linux-source.tar.gz.sha256
