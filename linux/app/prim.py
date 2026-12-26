@@ -1118,9 +1118,9 @@ class PrimWindow(QWidget):
         choices = ['AI Main Model', 'Projection Model', 'PC Information']
         choice, accepted = QInputDialog.getItem(
             self, 'PRIM Settings',
-            'Selected AI Main Model: ' + selected_main + '\\n'
+            'Selected AI Main Model: ' + selected_main + '\n'
             + 'Selected Projection Model: ' + selected_projector
-            + '\\n\\nChoose what to configure or view:',
+            + '\n\nChoose what to configure or view:',
             choices, 0, False
         )
         if not accepted:
