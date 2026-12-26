@@ -223,7 +223,7 @@ class PrimWindow(QWidget):
         self.important_color = self.reply_colors["important"]
         (MEMORY_DIR / "color_debug.log").open("a", encoding="utf-8").write(
             "LOAD " + str(self.settings_file.resolve()) + " " +
-            json.dumps(self.reply_colors) + "\n"
+            json.dumps(self.reply_colors) + "\\n"
         )
 
 
@@ -913,14 +913,14 @@ class PrimWindow(QWidget):
         self.messages = [self.system_message] + self._load_current_session()
         self.chat_output.clear()
         if not self.messages[1:]:
-            self.chat_output.setPlainText("PRIM is ready.\n")
+            self.chat_output.setPlainText("PRIM is ready.\\n")
             return
-        self.chat_output.setPlainText("PRIM conversation restored.\n")
+        self.chat_output.setPlainText("PRIM conversation restored.\\n")
         for item in self.messages[1:]:
             if item["role"] == "assistant":
                 self.append_colored_reply(item["content"])
             elif item["role"] == "user":
-                self.chat_output.appendPlainText(f"YOU: {item['content']}\n")
+                self.chat_output.appendPlainText(f"YOU: {item['content']}\\n")
 
     def _session_row_changed(self, row):
         item = self.session_list.item(row)
@@ -932,7 +932,7 @@ class PrimWindow(QWidget):
         if self.worker is not None or self.message_queue:
             self.refresh_session_list()
             self.chat_output.appendPlainText(
-                "PRIM: Finish or stop pending messages before switching chats.\n"
+                "PRIM: Finish or stop pending messages before switching chats.\\n"
             )
             return
         self._save_session_messages()
@@ -944,7 +944,7 @@ class PrimWindow(QWidget):
     def create_new_session(self):
         if self.worker is not None or self.message_queue:
             self.chat_output.appendPlainText(
-                "PRIM: Finish or stop pending messages before creating a new chat.\n"
+                "PRIM: Finish or stop pending messages before creating a new chat.\\n"
             )
             return
         self._save_session_messages()
@@ -960,7 +960,7 @@ class PrimWindow(QWidget):
         self._save_session_index()
         self.refresh_session_list()
         self.chat_output.clear()
-        self.chat_output.setPlainText("New chat started.\n")
+        self.chat_output.setPlainText("New chat started.\\n")
         self.chat_input.setFocus()
 
     def rename_session(self, session_id):
@@ -984,7 +984,7 @@ class PrimWindow(QWidget):
     def delete_session(self, session_id):
         if self.worker is not None or self.message_queue:
             self.chat_output.appendPlainText(
-                "PRIM: Finish or stop pending messages before deleting a chat.\n"
+                "PRIM: Finish or stop pending messages before deleting a chat.\\n"
             )
             return
 
@@ -1012,7 +1012,7 @@ class PrimWindow(QWidget):
             self._session_file(session_id).unlink(missing_ok=True)
         except OSError as exc:
             self.chat_output.appendPlainText(
-                f"PRIM: Could not delete session file: {exc}\n"
+                f"PRIM: Could not delete session file: {exc}\\n"
             )
             return
 
@@ -1108,7 +1108,7 @@ class PrimWindow(QWidget):
         if not saved:
             models = self._model_files()
             if not models:
-                self.chat_output.appendPlainText('PRIM: Choose an AI main model in Settings.\n')
+                self.chat_output.appendPlainText('PRIM: Choose an AI main model in Settings.\\n')
                 return
             selected = models[0]
             self.selected_model = str(selected.resolve())
@@ -1119,7 +1119,7 @@ class PrimWindow(QWidget):
             if not selected.is_absolute():
                 selected = MODEL_DIR / selected
         if not selected.is_file():
-            self.chat_output.appendPlainText('PRIM: Saved AI main model not found: ' + str(selected) + '\nChoose it again in Settings.\n')
+            self.chat_output.appendPlainText('PRIM: Saved AI main model not found: ' + str(selected) + '\\nChoose it again in Settings.\\n')
             return
         selected = selected.resolve()
         if self.selected_projector.strip():
@@ -1127,7 +1127,7 @@ class PrimWindow(QWidget):
             if not projector.is_absolute():
                 projector = MODEL_DIR / projector
             if not projector.is_file():
-                self.chat_output.appendPlainText('PRIM: Saved projection model not found: ' + str(projector) + '\nChoose it again in Settings.\n')
+                self.chat_output.appendPlainText('PRIM: Saved projection model not found: ' + str(projector) + '\\nChoose it again in Settings.\\n')
                 return
             self.selected_projector = str(projector.resolve())
         pid = self._managed_server_pid()
@@ -1208,7 +1208,6 @@ class PrimWindow(QWidget):
             "Drag this Settings panel by its top bar.\n"
             "Choose a model or view PC Information."
         )
-        self.settings_panel.adjustSize()
         x = max(0, (self.main_panel.width() - self.settings_panel.width()) // 2)
         y = max(48, (self.main_panel.height() - self.settings_panel.height()) // 2)
         self.settings_panel.move(x, y)
@@ -1391,7 +1390,7 @@ class PrimWindow(QWidget):
         temp_file.replace(self.settings_file)
         (MEMORY_DIR / "color_debug.log").open("a", encoding="utf-8").write(
             "SAVE " + str(self.settings_file.resolve()) + " " +
-            json.dumps(self.reply_colors) + "\n"
+            json.dumps(self.reply_colors) + "\\n"
         )
 
     def handle_command(self, command):
@@ -1404,15 +1403,15 @@ class PrimWindow(QWidget):
 
         if name in ("/help", "/commands"):
             show(
-                "AVAILABLE COMMANDS\n"
-                "/help — Show commands\n"
-                "/restart — Restart PRIM\n"
-                "/colors — Show color settings\n"
-                "/colors red|blue|green|purple — Change important-text color\n"
-                "/colors reset — Restore neon red\n"
-                "/clear — Clear visible chat\n"
-                "/new — Start a new conversation\n"
-                "/stop — Stop current response\n"
+                "AVAILABLE COMMANDS\\n"
+                "/help — Show commands\\n"
+                "/restart — Restart PRIM\\n"
+                "/colors — Show color settings\\n"
+                "/colors red|blue|green|purple — Change important-text color\\n"
+                "/colors reset — Restore neon red\\n"
+                "/clear — Clear visible chat\\n"
+                "/new — Start a new conversation\\n"
+                "/stop — Stop current response\\n"
                 "/memory — List saved memories\n                /memory add TEXT — Save a memory\n                /memory search TEXT — Search memories\n                /memory delete NUMBER — Delete a memory" 
             )
 
@@ -1429,10 +1428,10 @@ class PrimWindow(QWidget):
             )
 
             if not argument:
-                show("\n".join(
+                show("\\n".join(
                     f"{category}: {self.reply_colors[category]}"
                     for category in categories
-                ) + "\nUse /colors category color or /colors reset.")
+                ) + "\\nUse /colors category color or /colors reset.")
 
             elif argument == "reset":
                 self.reply_colors = {
@@ -1507,7 +1506,7 @@ class PrimWindow(QWidget):
                     (i, fact) for i, fact in enumerate(facts, 1)
                     if query and query in str(fact).lower()
                 ]
-                show("\n".join(
+                show("\\n".join(
                     f"{i}. {fact}" for i, fact in matches
                 ) if matches else "No matching memories.")
             elif argument.startswith("delete "):
@@ -1521,7 +1520,7 @@ class PrimWindow(QWidget):
                 except ValueError:
                     show("Usage: /memory delete NUMBER")
             elif facts:
-                show("SAVED MEMORIES\n" + "\n".join(
+                show("SAVED MEMORIES\\n" + "\\n".join(
                     f"{i}. {fact}" for i, fact in enumerate(facts, 1)
                 ))
             else:
@@ -1574,7 +1573,7 @@ class PrimWindow(QWidget):
         if self.worker is not None:
             if len(self.message_queue) >= 20:
                 self.chat_output.appendPlainText(
-                    "PRIM: Queue is full (20 messages maximum).\n"
+                    "PRIM: Queue is full (20 messages maximum).\\n"
                 )
                 return
 
@@ -1642,7 +1641,7 @@ class PrimWindow(QWidget):
                 ]
             except Exception as exc:
                 self.chat_output.appendPlainText(
-                    f"PRIM ERROR: Image upload failed: {exc}\n"
+                    f"PRIM ERROR: Image upload failed: {exc}\\n"
                 )
                 return False
 
@@ -1697,7 +1696,7 @@ class PrimWindow(QWidget):
         if self.messages and self.messages[-1].get("role") == "user":
             self.messages.pop()
         self._save_session_messages()
-        self.chat_output.appendPlainText(f"PRIM ERROR: {error}\n")
+        self.chat_output.appendPlainText(f"PRIM ERROR: {error}\\n")
 
     def stop_chat(self):
         if self.worker is not None and self.worker.isRunning():
@@ -1708,7 +1707,7 @@ class PrimWindow(QWidget):
         if self.messages and self.messages[-1].get("role") == "user":
             self.messages.pop()
         self._save_session_messages()
-        self.chat_output.appendPlainText("PRIM: Response stopped.\n")
+        self.chat_output.appendPlainText("PRIM: Response stopped.\\n")
 
     def closeEvent(self, event):
         if self.worker and self.worker.isRunning():
