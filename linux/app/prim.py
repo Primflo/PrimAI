@@ -639,6 +639,71 @@ class PrimWindow(QWidget):
         settings_layout.addWidget(self.settings_info, 1)
         self.settings_panel.hide()
 
+        # Separate draggable PC Information view inside the main PRIM terminal.
+        self.pc_info_panel = QWidget(panel)
+        self.pc_info_panel.setObjectName("primPCInfoPanel")
+        self.pc_info_panel.setFixedSize(560, 390)
+        self.pc_info_panel.setStyleSheet("""
+            QWidget#primPCInfoPanel {
+                background: rgba(18, 21, 29, 250);
+                border: 1px solid rgba(255, 48, 56, 150);
+                border-radius: 14px;
+            }
+            QWidget#primPCInfoPanel QLabel {
+                color: #eeeeee;
+                background: transparent;
+                border: none;
+            }
+            QWidget#primPCInfoPanel QPushButton {
+                color: white;
+                background: rgba(255,255,255,13);
+                border: 1px solid rgba(255,255,255,40);
+                border-radius: 8px;
+                padding: 7px 10px;
+            }
+            QWidget#primPCInfoPanel QPushButton:hover {
+                background: rgba(255,32,48,85);
+            }
+            QWidget#primPCInfoPanel QPlainTextEdit {
+                color: #dddddd;
+                background: rgba(0,0,0,65);
+                border: 1px solid rgba(255,255,255,25);
+                border-radius: 8px;
+                padding: 9px;
+            }
+        """)
+        pc_info_layout = QVBoxLayout(self.pc_info_panel)
+        pc_info_layout.setContentsMargins(14, 12, 14, 14)
+        pc_info_layout.setSpacing(9)
+
+        pc_info_header = QWidget(self.pc_info_panel)
+        pc_info_header.setFixedHeight(34)
+        pc_info_header.setStyleSheet("background: transparent; border: none;")
+        pc_info_header_layout = QHBoxLayout(pc_info_header)
+        pc_info_header_layout.setContentsMargins(2, 0, 0, 0)
+        self.pc_info_back_button = QPushButton("← Back")
+        self.pc_info_back_button.clicked.connect(self._back_to_settings)
+        pc_info_header_layout.addWidget(self.pc_info_back_button)
+        self.pc_info_drag_title = QLabel("PC / SYSTEM INFORMATION")
+        self.pc_info_drag_title.setStyleSheet(
+            "font-size: 13px; font-weight: bold; color: #ff5058;"
+        )
+        pc_info_header_layout.addWidget(self.pc_info_drag_title)
+        pc_info_header_layout.addStretch(1)
+        pc_info_close = QPushButton("×")
+        pc_info_close.setFixedSize(28, 27)
+        pc_info_close.clicked.connect(self.pc_info_panel.hide)
+        pc_info_header_layout.addWidget(pc_info_close)
+        pc_info_layout.addWidget(pc_info_header)
+        self.pc_info_drag_header = pc_info_header
+        for drag_widget in (pc_info_header, self.pc_info_drag_title):
+            drag_widget.installEventFilter(self)
+
+        self.pc_info_text = QPlainTextEdit()
+        self.pc_info_text.setReadOnly(True)
+        pc_info_layout.addWidget(self.pc_info_text, 1)
+        self.pc_info_panel.hide()
+
         self.main_panel = panel
 
         content_row = QHBoxLayout()
@@ -1215,7 +1280,16 @@ class PrimWindow(QWidget):
         self.settings_panel.raise_()
 
     def _show_pc_information(self):
-        self.settings_info.setPlainText(self._pc_information())
+        self.pc_info_text.setPlainText(self._pc_information())
+        self.settings_panel.hide()
+        self.pc_info_panel.move(self.settings_panel.pos())
+        self.pc_info_panel.show()
+        self.pc_info_panel.raise_()
+
+    def _back_to_settings(self):
+        self.pc_info_panel.hide()
+        self.settings_panel.show()
+        self.settings_panel.raise_()
 
     def _choose_setting_model(self, setting_key):
         if setting_key == "selected_model":
@@ -1286,18 +1360,25 @@ class PrimWindow(QWidget):
     def eventFilter(self, watched, event):
         settings_header = getattr(self, "settings_drag_header", None)
         settings_title = getattr(self, "settings_drag_title", None)
-        settings_drag_target = (
-            watched is settings_header or watched is settings_title
-        ) and settings_header is not None and settings_title is not None
+        pc_info_header = getattr(self, "pc_info_drag_header", None)
+        pc_info_title = getattr(self, "pc_info_drag_title", None)
 
-        if settings_drag_target:
+        drag_panel = None
+        if watched is settings_header or watched is settings_title:
+            if settings_header is not None and settings_title is not None:
+                drag_panel = getattr(self, "settings_panel", None)
+        elif watched is pc_info_header or watched is pc_info_title:
+            if pc_info_header is not None and pc_info_title is not None:
+                drag_panel = getattr(self, "pc_info_panel", None)
+
+        if drag_panel is not None:
             if event.type() == QEvent.Type.MouseButtonDblClick:
                 return True
             if event.type() == QEvent.Type.MouseButtonPress:
                 if event.button() == Qt.MouseButton.LeftButton:
                     self._settings_drag_offset = (
                         event.globalPosition().toPoint()
-                        - self.settings_panel.mapToGlobal(QPoint(0, 0))
+                        - drag_panel.mapToGlobal(QPoint(0, 0))
                     )
                     return False
             elif event.type() == QEvent.Type.MouseMove and self._settings_drag_offset is not None:
@@ -1305,9 +1386,9 @@ class PrimWindow(QWidget):
                 new_pos = self.main_panel.mapFromGlobal(
                     global_pos - self._settings_drag_offset
                 )
-                max_x = max(0, self.main_panel.width() - self.settings_panel.width())
-                max_y = max(0, self.main_panel.height() - self.settings_panel.height())
-                self.settings_panel.move(
+                max_x = max(0, self.main_panel.width() - drag_panel.width())
+                max_y = max(0, self.main_panel.height() - drag_panel.height())
+                drag_panel.move(
                     max(0, min(new_pos.x(), max_x)),
                     max(0, min(new_pos.y(), max_y))
                 )
