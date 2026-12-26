@@ -7,7 +7,7 @@ on:
     paths: ["apps/android/**", ".github/workflows/android-rn-apk.yml"]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build-debug-apk:
     name: Build PRIM debug APK
@@ -52,3 +52,19 @@ jobs:
           path: apps/android/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Publish APK to rolling GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          target_commitish: ${{ github.sha }}
+          name: PRIM Android APK (latest)
+          body: |
+            Latest successful PRIM Android debug APK.
+
+            Built from branch: `android/complete-feature-port`.
+            This is a rolling prerelease for testing, not a Play Store release.
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: apps/android/android/app/build/outputs/apk/debug/app-debug.apk
