@@ -1289,6 +1289,8 @@ class PrimWindow(QWidget):
         )
 
         if settings_drag_target:
+            if event.type() == QEvent.Type.MouseButtonDblClick:
+                return True
             if event.type() == QEvent.Type.MouseButtonPress:
                 if event.button() == Qt.MouseButton.LeftButton:
                     self._settings_drag_offset = (
