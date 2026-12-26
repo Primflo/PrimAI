@@ -197,6 +197,8 @@ class PrimWindow(QWidget):
         self.setFixedSize(1120, 620)
         self.worker = None
         self.message_queue = []
+        self.active_request = None
+        self.resume_request = None
         self.selected_image = None
         self.saved_memory = load_memory()
         self.settings_file = MEMORY_DIR / "am_settings.json"
@@ -1743,6 +1745,7 @@ class PrimWindow(QWidget):
                 return False
 
         request_messages.append(user_message)
+        self.active_request = (question, image_path)
         self.messages.append({"role": "user", "content": question})
         self._save_session_messages()
 
@@ -1755,6 +1758,8 @@ class PrimWindow(QWidget):
 
         self.chat_input.setEnabled(True)
         self.image_button.setEnabled(True)
+        self.stop_button.setText("■")
+        self.stop_button.setToolTip("Stop PRIM response")
         self.stop_button.show()
         self.stop_button.setEnabled(True)
 
@@ -1777,7 +1782,15 @@ class PrimWindow(QWidget):
 
         self.chat_input.setEnabled(True)
         self.image_button.setEnabled(True)
-        self.stop_button.hide()
+        if self.resume_request is not None:
+            self.stop_button.setText("▶")
+            self.stop_button.setToolTip(
+                "Resume response (restarts the interrupted request)"
+            )
+            self.stop_button.show()
+            self.stop_button.setEnabled(True)
+        else:
+            self.stop_button.hide()
         self.chat_input.setFocus()
 
     def worker_finished(self):
@@ -1785,11 +1798,15 @@ class PrimWindow(QWidget):
         self._start_next_queued()
 
     def chat_reply(self, answer):
+        self.resume_request = None
+        self.active_request = None
         self.messages.append({"role": "assistant", "content": answer})
         self._save_session_messages()
         self.append_colored_reply(answer)
 
     def chat_error(self, error):
+        self.resume_request = None
+        self.active_request = None
         if self.messages and self.messages[-1].get("role") == "user":
             self.messages.pop()
         self._save_session_messages()
@@ -1797,8 +1814,27 @@ class PrimWindow(QWidget):
 
     def stop_chat(self):
         if self.worker is not None and self.worker.isRunning():
+            self.resume_request = self.active_request
             self.stop_button.setEnabled(False)
             self.worker.cancel()
+            return
+
+        if self.worker is None and self.resume_request is not None:
+            question, image_path = self.resume_request
+            self.resume_request = None
+            self.chat_output.appendPlainText(
+                "PRIM: Resuming the interrupted request...\\n"
+            )
+            if not self._start_chat_request(
+                question, image_path, already_displayed=True
+            ):
+                self.resume_request = (question, image_path)
+                self.stop_button.setText("▶")
+                self.stop_button.setToolTip(
+                    "Resume response (restarts the interrupted request)"
+                )
+                self.stop_button.show()
+                self.stop_button.setEnabled(True)
 
     def chat_cancelled(self):
         if self.messages and self.messages[-1].get("role") == "user":
