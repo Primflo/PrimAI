@@ -10,6 +10,8 @@ import urllib.request
 import subprocess
 import signal
 import time
+import platform
+import shutil
 from pathlib import Path
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from threading import Thread, Event
@@ -1055,13 +1057,76 @@ class PrimWindow(QWidget):
                 pass
         self._start_model_server(selected)
 
+    def _pc_information(self):
+        def read_os_release():
+            try:
+                values = {}
+                for line in Path('/etc/os-release').read_text(encoding='utf-8').splitlines():
+                    if '=' in line:
+                        key, value = line.split('=', 1)
+                        values[key] = value.strip().strip('"')
+                return values.get('PRETTY_NAME', platform.platform())
+            except OSError:
+                return platform.platform()
+
+        def memory_total():
+            try:
+                for line in Path('/proc/meminfo').read_text().splitlines():
+                    if line.startswith('MemTotal:'):
+                        return f"{int(line.split()[1]) // 1024} MB"
+            except (OSError, ValueError, IndexError):
+                pass
+            return "Unavailable"
+
+        def disk_info(path):
+            try:
+                usage = shutil.disk_usage(path)
+                return f"{usage.free // (1024 ** 3)} GB free / {usage.total // (1024 ** 3)} GB total"
+            except OSError:
+                return "Unavailable"
+
+        cpu = platform.processor() or "Not reported by OS"
+        try:
+            for line in Path('/proc/cpuinfo').read_text(errors='ignore').splitlines():
+                if line.lower().startswith('model name'):
+                    cpu = line.split(':', 1)[1].strip()
+                    break
+        except OSError:
+            pass
+
+        return (
+            "PC / SYSTEM INFORMATION\n"
+            "Operating system: " + read_os_release() + "\n"
+            "Kernel: " + platform.release() + "\n"
+            "Architecture: " + platform.machine() + "\n"
+            "CPU: " + cpu + "\n"
+            "Logical CPU cores: " + str(os.cpu_count() or "Unknown") + "\n"
+            "Installed RAM: " + memory_total() + "\n"
+            "Home disk: " + disk_info(str(Path.home())) + "\n"
+            "Root disk: " + disk_info('/') + "\n"
+            "Python: " + platform.python_version() + "\n"
+            "llama-server: " + str(LLAMA_SERVER_BIN) + "\n"
+            "AI server endpoint: 127.0.0.1:8080\n\n"
+            "SELECTED MODELS\n"
+            "AI Main Model: " + (self.selected_model or "Not selected") + "\n"
+            "Projection Model: " + (self.selected_projector or "Not selected")
+        )
+
     def open_settings(self):
-        choices = ['AI Main Model', 'Projection Model']
+        selected_main = self.selected_model or "Not selected"
+        selected_projector = self.selected_projector or "Not selected"
+        choices = ['AI Main Model', 'Projection Model', 'PC Information']
         choice, accepted = QInputDialog.getItem(
-            self, 'PRIM Settings', 'Choose what to configure:',
+            self, 'PRIM Settings',
+            'Selected AI Main Model: ' + selected_main + '\\n'
+            + 'Selected Projection Model: ' + selected_projector
+            + '\\n\\nChoose what to configure or view:',
             choices, 0, False
         )
         if not accepted:
+            return
+        if choice == 'PC Information':
+            QMessageBox.information(self, 'PRIM — PC Information', self._pc_information())
             return
 
         if choice == 'AI Main Model':
