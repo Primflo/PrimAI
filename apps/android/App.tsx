@@ -36,10 +36,10 @@ const HEART_WEB_SOURCE = {uri: 'file:///android_asset/prim-heart/prim.html'};
 
 // Token streaming re-renders the chat screen frequently. Memoizing HEART prevents
 // those message updates from repeatedly reconciling the WebView renderer.
-const HeartOrb = React.memo(function HeartOrb({compact = false}: {compact?: boolean}) {
+const HeartOrb = React.memo(function HeartOrb() {
   const [failed, setFailed] = useState(false);
-  const stageStyle = compact ? styles.orbStageCompact : styles.orbStage;
-  const webStyle = compact ? styles.orbWebViewCompact : styles.orbWebView;
+  const stageStyle = styles.orbStage;
+  const webStyle = styles.orbWebView;
   return (
     <View style={stageStyle} accessibilityLabel="PRIM original animated HEART orb">
       {!failed ? (
@@ -64,7 +64,7 @@ const HeartOrb = React.memo(function HeartOrb({compact = false}: {compact?: bool
           }}
         />
       ) : (
-        <View style={[styles.orbFallback, compact && styles.orbFallbackCompact]}>
+        <View style={styles.orbFallback}>
           <Text style={styles.orbFallbackText}>HEART ORB UNAVAILABLE</Text>
         </View>
       )}
