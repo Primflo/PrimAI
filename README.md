@@ -2,6 +2,14 @@
 
 PRIM is a local-first personal AI assistant. This repository is the **single multiplatform home** for PRIM's platform applications and shared engineering documentation.
 
+## Android APK
+
+**[Download the latest PRIM Android APK](https://github.com/Primflo/PrimAI/releases/tag/android-latest)**
+
+The Android CI workflow builds the debug APK and publishes it to this rolling prerelease after a successful build. The same release link is kept stable for future builds. You must be signed in and have access to this private repository to download it.
+
+[View Android build status and logs](https://github.com/Primflo/PrimAI/actions/workflows/android-rn-apk.yml)
+
 ## Platform strategy
 
 - **Android:** React Native + TypeScript, with a native on-device inference layer based on llama.cpp / `llama.rn`.
