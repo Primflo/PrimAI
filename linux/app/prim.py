@@ -16,7 +16,7 @@ from pathlib import Path
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from threading import Thread, Event
 
-from PySide6.QtCore import Qt, QUrl, QThread, Signal, QEvent
+from PySide6.QtCore import Qt, QUrl, QThread, Signal, QEvent, QPoint
 from PySide6.QtGui import QColor, QFont, QTextCharFormat, QTextCursor, QStandardItemModel, QStandardItem
 from PySide6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, QCompleter,
@@ -556,6 +556,89 @@ class PrimWindow(QWidget):
         input_row.addWidget(self.stop_button)
 
         panel_layout.addLayout(input_row)
+
+        # Draggable Settings panel stays inside the main PRIM terminal.
+        self.settings_panel = QWidget(panel)
+        self.settings_panel.setObjectName("primSettingsPanel")
+        self.settings_panel.setFixedSize(560, 390)
+        self.settings_panel.setStyleSheet("""
+            QWidget#primSettingsPanel {
+                background: rgba(18, 21, 29, 250);
+                border: 1px solid rgba(255, 48, 56, 150);
+                border-radius: 14px;
+            }
+            QWidget#primSettingsPanel QLabel {
+                color: #eeeeee;
+                background: transparent;
+                border: none;
+            }
+            QWidget#primSettingsPanel QPushButton {
+                color: white;
+                background: rgba(255,255,255,13);
+                border: 1px solid rgba(255,255,255,40);
+                border-radius: 8px;
+                padding: 9px;
+                text-align: left;
+            }
+            QWidget#primSettingsPanel QPushButton:hover {
+                background: rgba(255,32,48,85);
+            }
+            QWidget#primSettingsPanel QPlainTextEdit {
+                color: #dddddd;
+                background: rgba(0,0,0,65);
+                border: 1px solid rgba(255,255,255,25);
+                border-radius: 8px;
+                padding: 7px;
+            }
+        """)
+        settings_layout = QVBoxLayout(self.settings_panel)
+        settings_layout.setContentsMargins(14, 12, 14, 14)
+        settings_layout.setSpacing(9)
+
+        settings_header = QWidget(self.settings_panel)
+        settings_header.setFixedHeight(34)
+        settings_header.setStyleSheet("background: transparent; border: none;")
+        settings_header_layout = QHBoxLayout(settings_header)
+        settings_header_layout.setContentsMargins(2, 0, 0, 0)
+        settings_title = QLabel("PRIM SETTINGS")
+        settings_title.setStyleSheet("font-size: 13px; font-weight: bold; color: #ff5058;")
+        settings_header_layout.addWidget(settings_title)
+        settings_header_layout.addStretch(1)
+        settings_close = QPushButton("×")
+        settings_close.setFixedSize(28, 27)
+        settings_close.clicked.connect(self.settings_panel.hide)
+        settings_header_layout.addWidget(settings_close)
+        settings_layout.addWidget(settings_header)
+        self.settings_drag_header = settings_header
+        for drag_widget in (settings_header, settings_title):
+            drag_widget.installEventFilter(self)
+        self._settings_drag_offset = None
+
+        self.settings_model_status = QLabel()
+        self.settings_model_status.setWordWrap(True)
+        settings_layout.addWidget(self.settings_model_status)
+
+        self.settings_main_button = QPushButton("AI Main Model — Choose GGUF file")
+        self.settings_main_button.clicked.connect(
+            lambda: self._choose_setting_model("selected_model")
+        )
+        settings_layout.addWidget(self.settings_main_button)
+        self.settings_projector_button = QPushButton("Projection Model — Choose GGUF file")
+        self.settings_projector_button.clicked.connect(
+            lambda: self._choose_setting_model("selected_projector")
+        )
+        settings_layout.addWidget(self.settings_projector_button)
+        self.settings_pc_button = QPushButton("PC Information")
+        self.settings_pc_button.clicked.connect(self._show_pc_information)
+        settings_layout.addWidget(self.settings_pc_button)
+
+        self.settings_info = QPlainTextEdit()
+        self.settings_info.setReadOnly(True)
+        self.settings_info.setPlainText("Drag this Settings panel by its top bar.\nChoose a model or view PC Information.")
+        settings_layout.addWidget(self.settings_info, 1)
+        self.settings_panel.hide()
+
+        self.main_panel = panel
 
         content_row = QHBoxLayout()
         content_row.setSpacing(10)
@@ -1112,75 +1195,123 @@ class PrimWindow(QWidget):
             "Projection Model: " + (self.selected_projector or "Not selected")
         )
 
-    def open_settings(self):
-        selected_main = self.selected_model or "Not selected"
-        selected_projector = self.selected_projector or "Not selected"
-        choices = ['AI Main Model', 'Projection Model', 'PC Information']
-        choice, accepted = QInputDialog.getItem(
-            self, 'PRIM Settings',
-            'Selected AI Main Model: ' + selected_main + '\n'
-            + 'Selected Projection Model: ' + selected_projector
-            + '\n\nChoose what to configure or view:',
-            choices, 0, False
+    def _refresh_settings_status(self):
+        self.settings_model_status.setText(
+            "AI Main Model: " + (self.selected_model or "Not selected")
+            + "\\nProjection Model: " + (self.selected_projector or "Not selected")
         )
-        if not accepted:
-            return
-        if choice == 'PC Information':
-            QMessageBox.information(self, 'PRIM — PC Information', self._pc_information())
-            return
 
-        if choice == 'AI Main Model':
+    def open_settings(self):
+        self._refresh_settings_status()
+        self.settings_info.setPlainText(
+            "Drag this Settings panel by its top bar.\\n"
+            "Choose a model or view PC Information."
+        )
+        self.settings_panel.adjustSize()
+        x = max(0, (self.main_panel.width() - self.settings_panel.width()) // 2)
+        y = max(48, (self.main_panel.height() - self.settings_panel.height()) // 2)
+        self.settings_panel.move(x, y)
+        self.settings_panel.show()
+        self.settings_panel.raise_()
+
+    def _show_pc_information(self):
+        self.settings_info.setPlainText(self._pc_information())
+
+    def _choose_setting_model(self, setting_key):
+        if setting_key == "selected_model":
             current = self.selected_model
-            title = 'Choose AI main model'
-            setting_key = 'selected_model'
+            title = "Choose AI main model"
         else:
             current = self.selected_projector
-            title = 'Choose projection model (mmproj)'
-            setting_key = 'selected_projector'
+            title = "Choose projection model (mmproj)"
 
         if current and not Path(current).is_absolute():
             current = str(MODEL_DIR / current)
-        start_dir = str(Path(current).expanduser().parent) if current else str(Path.home())
+        start_dir = (
+            str(Path(current).expanduser().parent)
+            if current else str(Path.home())
+        )
         filename, _ = QFileDialog.getOpenFileName(
-            self, title, start_dir,
-            'GGUF model files (*.gguf);;All files (*)'
+            self.settings_panel, title, start_dir,
+            "GGUF model files (*.gguf);;All files (*)"
         )
         if not filename:
             return
+
         chosen_path = Path(filename).expanduser().resolve()
-        if not chosen_path.is_file() or chosen_path.suffix.lower() != '.gguf':
-            QMessageBox.warning(self, 'Invalid model', 'Please choose a valid .gguf model file.')
+        if not chosen_path.is_file() or chosen_path.suffix.lower() != ".gguf":
+            QMessageBox.warning(
+                self.settings_panel, "Invalid model",
+                "Please choose a valid .gguf model file."
+            )
             return
-        if setting_key == 'selected_projector' and 'mmproj' not in chosen_path.name.lower():
+
+        if setting_key == "selected_projector" and "mmproj" not in chosen_path.name.lower():
             answer = QMessageBox.question(
-                self, 'Confirm projection model',
-                'The selected filename does not contain “mmproj”. Use it as the projection model anyway?'
+                self.settings_panel, "Confirm projection model",
+                "The selected filename does not contain “mmproj”. Use it as the projection model anyway?"
             )
             if answer != QMessageBox.StandardButton.Yes:
                 return
 
-        if setting_key == 'selected_model':
+        if setting_key == "selected_model":
             self.selected_model = str(chosen_path)
+            label = "AI main model"
         else:
             self.selected_projector = str(chosen_path)
-        self.ui_settings['selected_model'] = self.selected_model
-        self.ui_settings['selected_projector'] = self.selected_projector
+            label = "projection model"
+
+        self.ui_settings["selected_model"] = self.selected_model
+        self.ui_settings["selected_projector"] = self.selected_projector
         self.save_ui_settings()
+        self._refresh_settings_status()
 
         main_path = Path(self.selected_model).expanduser() if self.selected_model else None
         if main_path and not main_path.is_absolute():
             main_path = MODEL_DIR / main_path
         if main_path and main_path.is_file():
             if self._start_model_server(main_path.resolve()):
-                label = 'AI main model' if setting_key == 'selected_model' else 'projection model'
-                self.chat_output.appendPlainText('PRIM: Saved ' + label + ': ' + chosen_path.name + '\\n')
-        elif setting_key == 'selected_projector':
-            self.chat_output.appendPlainText('PRIM: Projection model saved. Choose an AI main model to start PRIM.\\n')
+                self.settings_info.setPlainText(
+                    "Saved " + label + ": " + chosen_path.name
+                    + "\\nThe selected model server has been started."
+                )
+        elif setting_key == "selected_projector":
+            self.settings_info.setPlainText(
+                "Projection model saved. Choose an AI main model to start PRIM."
+            )
 
     def toggle_sidebar(self):
         self.session_sidebar.setVisible(not self.session_sidebar.isVisible())
 
     def eventFilter(self, watched, event):
+        settings_drag_target = watched in (
+            self.settings_drag_header, self.settings_drag_header.layout().itemAt(0).widget()
+        )
+
+        if settings_drag_target:
+            if event.type() == QEvent.Type.MouseButtonPress:
+                if event.button() == Qt.MouseButton.LeftButton:
+                    self._settings_drag_offset = (
+                        event.globalPosition().toPoint()
+                        - self.settings_panel.mapToGlobal(QPoint(0, 0))
+                    )
+                    return True
+            elif event.type() == QEvent.Type.MouseMove and self._settings_drag_offset is not None:
+                global_pos = event.globalPosition().toPoint()
+                new_pos = self.main_panel.mapFromGlobal(
+                    global_pos - self._settings_drag_offset
+                )
+                max_x = max(0, self.main_panel.width() - self.settings_panel.width())
+                max_y = max(0, self.main_panel.height() - self.settings_panel.height())
+                self.settings_panel.move(
+                    max(0, min(new_pos.x(), max_x)),
+                    max(0, min(new_pos.y(), max_y))
+                )
+                return True
+            elif event.type() == QEvent.Type.MouseButtonRelease:
+                self._settings_drag_offset = None
+                return True
+
         if event.type() == QEvent.Type.MouseButtonDblClick:
             if watched is not self.neon_p:
                 self.toggle_maximize()
