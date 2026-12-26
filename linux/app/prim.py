@@ -1307,17 +1307,13 @@ class PrimWindow(QWidget):
             str(Path(current).expanduser().parent)
             if current else str(Path.home())
         )
-        # Use a normal, compact Qt window instead of the desktop's
-        # native file picker, which may open maximized on some Linux desktops.
+        # Use the desktop's native file chooser so Ubuntu opens its
+        # standard system file-selection window.
         dialog = QFileDialog(self, title, start_dir)
-        dialog.setOption(QFileDialog.Option.DontUseNativeDialog, True)
         dialog.setFileMode(QFileDialog.FileMode.ExistingFile)
         dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptOpen)
         dialog.setNameFilter("GGUF model files (*.gguf);;All files (*)")
         dialog.setWindowModality(Qt.WindowModality.WindowModal)
-        dialog.setSizeGripEnabled(True)
-        dialog.resize(760, 520)
-        dialog.setWindowState(Qt.WindowState.WindowNoState)
 
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
