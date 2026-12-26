@@ -1,0 +1,9 @@
+# Old local backups
+*.bak
+*.backup-*
+*.before-*
+*.color-debug-backup
+
+# Private runtime memory and conversation history
+/memory/*
+!/memory/.gitkeep

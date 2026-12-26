@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PRIM — Neural Orb Test</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      width: 100%; height: 100%; margin: 0;
+      overflow: hidden; background: #050507; color: #eee;
+      font-family: monospace;
+    }
+    body {
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 18px;
+    }
+    #status {
+      color: #ff493e; font-size: 13px;
+      letter-spacing: 3px; text-align: center;
+    }
+    #orb {
+      display: block;
+      width: min( min(76vw, 76vh), 620px );
+      height: min( min(76vw, 76vh), 620px );
+    }
+    .states {
+      max-width: 90vw; color: #777;
+      text-align: center; font-size: 10px;
+      line-height: 2; letter-spacing: 1px;
+    }
+    .credit { color: #454545; font-size: 9px; }
+  </style>
+</head>
+<body>
+  <div id="status">INITIALIZING NEURAL ORB...</div>
+  <canvas id="orb"></canvas>
+  <div class="states">
+    IDLE · WAKE · LISTEN · EASY · NORMAL · HARD · TOOL · SPEAK · SUCCESS · ERROR
+  </div>
+  <div class="credit">OpenUltron neural orb · Original renderer preview</div>
+  <script type="module" src="./dist/main.js"></script>
+</body>
+</html>
