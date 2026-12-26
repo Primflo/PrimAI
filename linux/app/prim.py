@@ -109,9 +109,10 @@ class ChatWorker(QThread):
     error = Signal(str)
     cancelled = Signal()
 
-    def __init__(self, messages, parent=None):
+    def __init__(self, messages, model=None, parent=None):
         super().__init__(parent)
         self.messages = messages
+        self.model = model
         self.cancel_event = Event()
         self.response = None
 
@@ -133,6 +134,8 @@ class ChatWorker(QThread):
                 "stream": True,
                 "chat_template_kwargs": {"enable_thinking": False}
             }
+            if self.model:
+                payload["model"] = self.model
             request = urllib.request.Request(
                 AI_URL,
                 data=json.dumps(payload).encode("utf-8"),
@@ -209,6 +212,7 @@ class PrimWindow(QWidget):
         if not isinstance(saved_colors, dict):
             saved_colors = {}
         self.reply_colors = {**default_colors, **saved_colors}
+        self.selected_model = str(self.ui_settings.get("selected_model", ""))
         self.important_color = self.reply_colors["important"]
         (MEMORY_DIR / "color_debug.log").open("a", encoding="utf-8").write(
             "LOAD " + str(self.settings_file.resolve()) + " " +
@@ -306,6 +310,9 @@ class PrimWindow(QWidget):
         self.session_list.currentRowChanged.connect(self._session_row_changed)
         sidebar_layout.addWidget(self.session_list, 1)
 
+        self.settings_button = QPushButton("⚙  Settings")
+        self.settings_button.clicked.connect(self.open_settings)
+        sidebar_layout.addWidget(self.settings_button)
 
         # NEON P TITLE BAR
         title_bar = QWidget()
@@ -932,6 +939,37 @@ class PrimWindow(QWidget):
 
         self.refresh_session_list()
 
+    def open_settings(self):
+        model_names = []
+        try:
+            request = urllib.request.Request(
+                AI_URL.rsplit("/", 2)[0] + "/models",
+                headers={"Accept": "application/json"}
+            )
+            with urllib.request.urlopen(request, timeout=4) as response:
+                data = json.loads(response.read().decode("utf-8"))
+            model_names = [
+                str(item.get("id")) for item in data.get("data", [])
+                if isinstance(item, dict) and item.get("id")
+            ]
+        except Exception:
+            pass
+
+        if not model_names:
+            model_names = [self.selected_model or "(server default)"]
+        current = self.selected_model if self.selected_model in model_names else model_names[0]
+        selected, accepted = QInputDialog.getItem(
+            self, "PRIM Settings", "AI model:", model_names,
+            model_names.index(current), False
+        )
+        if accepted:
+            self.selected_model = "" if selected == "(server default)" else selected
+            self.ui_settings["selected_model"] = self.selected_model
+            self.save_ui_settings()
+            self.chat_output.appendPlainText(
+                "PRIM: Model selection saved: " + (self.selected_model or "server default") + "\\n"
+            )
+
     def toggle_sidebar(self):
         self.session_sidebar.setVisible(not self.session_sidebar.isVisible())
 
@@ -1285,7 +1323,7 @@ class PrimWindow(QWidget):
         self.stop_button.show()
         self.stop_button.setEnabled(True)
 
-        self.worker = ChatWorker(request_messages, self)
+        self.worker = ChatWorker(request_messages, self.selected_model or None, self)
         self.worker.reply_ready.connect(self.chat_reply)
         self.worker.error.connect(self.chat_error)
         self.worker.cancelled.connect(self.chat_cancelled)
