@@ -42,3 +42,7 @@ The Settings screen recommends **SmolVLM 500M Instruct Q4_K_M** as the compact t
 - Model files are obtained from the linked Hugging Face repository and imported separately: the model under LOCAL MODEL and the projector under VISION PROJECTOR.
 
 The app does not bundle or automatically download model weights. The model must initialize successfully with its matching projector on the target Android device before image support is considered verified. Runtime memory use is higher than the on-disk file sizes.
+
+## Response quality
+
+PRIM's system prompt asks local models to reason carefully before answering, check assumptions and calculations, and return a concise rationale or useful steps without exposing private chain-of-thought. This improves response discipline but cannot make a small model more capable than its underlying weights allow.
