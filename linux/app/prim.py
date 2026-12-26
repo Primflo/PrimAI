@@ -19,7 +19,7 @@ from threading import Thread, Event
 from PySide6.QtCore import Qt, QUrl, QThread, Signal, QEvent, QPoint
 from PySide6.QtGui import QColor, QFont, QTextCharFormat, QTextCursor, QStandardItemModel, QStandardItem
 from PySide6.QtWidgets import (
-    QApplication, QWidget, QVBoxLayout, QHBoxLayout, QCompleter,
+    QApplication, QWidget, QDialog, QVBoxLayout, QHBoxLayout, QCompleter,
     QLabel, QLineEdit, QPlainTextEdit, QPushButton, QFileDialog,
     QListWidget, QListWidgetItem, QInputDialog, QMessageBox, QMenu
 )
@@ -1305,12 +1305,24 @@ class PrimWindow(QWidget):
             str(Path(current).expanduser().parent)
             if current else str(Path.home())
         )
-        filename, _ = QFileDialog.getOpenFileName(
-            self.settings_panel, title, start_dir,
-            "GGUF model files (*.gguf);;All files (*)"
-        )
-        if not filename:
+        # Use a normal, compact Qt window instead of the desktop's
+        # native file picker, which may open maximized on some Linux desktops.
+        dialog = QFileDialog(self, title, start_dir)
+        dialog.setOption(QFileDialog.Option.DontUseNativeDialog, True)
+        dialog.setFileMode(QFileDialog.FileMode.ExistingFile)
+        dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptOpen)
+        dialog.setNameFilter("GGUF model files (*.gguf);;All files (*)")
+        dialog.setWindowModality(Qt.WindowModality.WindowModal)
+        dialog.setSizeGripEnabled(True)
+        dialog.resize(760, 520)
+        dialog.setWindowState(Qt.WindowState.WindowNoState)
+
+        if dialog.exec() != QDialog.DialogCode.Accepted:
             return
+        selected_files = dialog.selectedFiles()
+        if not selected_files:
+            return
+        filename = selected_files[0]
 
         chosen_path = Path(filename).expanduser().resolve()
         if not chosen_path.is_file() or chosen_path.suffix.lower() != ".gguf":
