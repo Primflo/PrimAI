@@ -1094,7 +1094,6 @@ class PrimWindow(QWidget):
             if answer != QMessageBox.StandardButton.Yes:
                 return
 
-        previous_model = self.selected_model
         if setting_key == 'selected_model':
             self.selected_model = str(chosen_path)
         else:
