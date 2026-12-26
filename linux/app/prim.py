@@ -951,7 +951,7 @@ class PrimWindow(QWidget):
         try:
             pid = int(self.model_server_pid_file.read_text(encoding='utf-8').strip())
             cmdline = Path('/proc/' + str(pid) + '/cmdline').read_bytes().replace(bytes([0]), b' ').decode('utf-8', errors='ignore')
-            if 'llama-server' in cmdline and str(MODEL_DIR) in cmdline:
+            if 'llama-server' in cmdline and str(LLAMA_SERVER_BIN) in cmdline:
                 return pid
         except (OSError, ValueError):
             pass
@@ -992,7 +992,7 @@ class PrimWindow(QWidget):
             pass
         self._stop_managed_model_server()
         command = [str(LLAMA_SERVER_BIN), '--model', str(model_path), '--host', '127.0.0.1', '--port', '8080', '-c', '8192', '-t', '4', '-tb', '4', '-b', '512', '-ub', '128', '--parallel', '1', '--jinja']
-        projectors = sorted(p for p in MODEL_DIR.glob('*.gguf') if 'mmproj' in p.name.lower())
+        projectors = sorted(p for p in model_path.parent.glob('*.gguf') if 'mmproj' in p.name.lower())
         if projectors:
             command.extend(['--mmproj', str(projectors[0])])
         MEMORY_DIR.mkdir(parents=True, exist_ok=True)
@@ -1009,16 +1009,24 @@ class PrimWindow(QWidget):
         return True
 
     def start_saved_model(self):
-        models = self._model_files()
-        if not models:
-            self.chat_output.appendPlainText('PRIM: No GGUF models found in ' + str(MODEL_DIR) + '.\n')
-            return
-        selected = next((p for p in models if p.name == self.selected_model), None)
-        if selected is None:
+        saved = self.selected_model.strip()
+        if not saved:
+            models = self._model_files()
+            if not models:
+                self.chat_output.appendPlainText('PRIM: Choose a GGUF model in Settings.\\n')
+                return
             selected = models[0]
-            self.selected_model = selected.name
+            self.selected_model = str(selected.resolve())
             self.ui_settings['selected_model'] = self.selected_model
             self.save_ui_settings()
+        else:
+            selected = Path(saved).expanduser()
+            if not selected.is_absolute():
+                selected = MODEL_DIR / selected
+        if not selected.is_file():
+            self.chat_output.appendPlainText('PRIM: Saved model file not found: ' + str(selected) + '\\nChoose it again in Settings.\\n')
+            return
+        selected = selected.resolve()
         pid = self._managed_server_pid()
         if pid is not None:
             try:
@@ -1030,20 +1038,25 @@ class PrimWindow(QWidget):
         self._start_model_server(selected)
 
     def open_settings(self):
-        models = self._model_files()
-        if not models:
-            QMessageBox.information(self, 'PRIM Settings', 'No .gguf model files found in:\n' + str(MODEL_DIR))
+        current = self.selected_model
+        if current and not Path(current).is_absolute():
+            current = str(MODEL_DIR / current)
+        start_dir = str(Path(current).expanduser().parent) if current else str(Path.home())
+        filename, _ = QFileDialog.getOpenFileName(
+            self, 'Choose AI model', start_dir,
+            'GGUF model files (*.gguf);;All files (*)'
+        )
+        if not filename:
             return
-        model_names = [p.name for p in models]
-        current = self.selected_model if self.selected_model in model_names else model_names[0]
-        selected, accepted = QInputDialog.getItem(self, 'PRIM Settings', 'Choose local AI model:', model_names, model_names.index(current), False)
-        if accepted and selected:
-            self.selected_model = selected
-            self.ui_settings['selected_model'] = selected
-            self.save_ui_settings()
-            if self._start_model_server(MODEL_DIR / selected):
-                self.chat_output.appendPlainText('PRIM: Saved model selection: ' + selected + '\n')
-
+        chosen_path = Path(filename).expanduser().resolve()
+        if not chosen_path.is_file() or chosen_path.suffix.lower() != '.gguf':
+            QMessageBox.warning(self, 'Invalid model', 'Please choose a valid .gguf model file.')
+            return
+        self.selected_model = str(chosen_path)
+        self.ui_settings['selected_model'] = self.selected_model
+        self.save_ui_settings()
+        if self._start_model_server(chosen_path):
+            self.chat_output.appendPlainText('PRIM: Saved model selection: ' + chosen_path.name + '\\n')
     def toggle_sidebar(self):
         self.session_sidebar.setVisible(not self.session_sidebar.isVisible())
 
