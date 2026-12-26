@@ -1,46 +1,78 @@
 # PRIM
 
-PRIM is a local-first personal AI assistant. This repository is the **single multiplatform home** for PRIM's platform applications and shared engineering documentation.
+**PRIM** is a local-first personal AI assistant, developed as two separate platform applications: Ubuntu/Linux desktop and Android.
 
-## Android APK
+> Dark graphite interface · neon-red identity · HEART orb · local model control
 
-**[Download the latest PRIM Android APK](https://github.com/Primflo/PrimAI/releases/tag/android-latest)**
+## Downloads
 
-The Android CI workflow builds the debug APK and publishes it to this rolling prerelease after a successful build. The same release link is kept stable for future builds. You must be signed in and have access to this private repository to download it.
+| Platform | Download | Package |
+|---|---|---|
+| **Ubuntu / Linux** | [Latest Linux package](https://github.com/Primflo/PrimAI/releases/tag/linux-latest) | Source bundle (.tar.gz); requires local Python/Qt, llama.cpp and model files |
+| **Android** | [Latest Android APK](https://github.com/Primflo/PrimAI/releases/tag/android-latest) | Android debug APK for testing |
 
-[View Android build status and logs](https://github.com/Primflo/PrimAI/actions/workflows/android-rn-apk.yml)
+GitHub Releases are the official download location. This repository is private, so you must be signed in with an account that has repository access.
 
-## Platform strategy
+## Ubuntu / Linux installation
 
-- **Android:** React Native + TypeScript, with a native on-device inference layer based on llama.cpp / `llama.rn`.
-- **Linux:** the existing Python / PySide6 desktop application remains a separate, untouched working installation. Its design and behavior are the reference for the Android experience. A repository-managed Linux app can be added under `apps/linux` after its source is safely backed up and reviewed.
-- **Future platforms:** additional apps can live under `apps/<platform>` without mixing platform-specific code.
+1. Download prim-linux-source.tar.gz from the [Linux release](https://github.com/Primflo/PrimAI/releases/tag/linux-latest).
+2. Extract the archive:
 
-## Product principles
+   ```bash
+   tar -xzf prim-linux-source.tar.gz
+   cd linux
+   ```
+3. Install the system packages:
 
-- Preserve PRIM's own interface and identity: dark graphite surfaces, neon-red accents, and the HEART orb.
-- Local-first inference with user-controlled GGUF model import and storage.
-- Keep model weights out of Git. Store model metadata, download configuration, and checksums instead.
-- Keep platform code isolated while sharing product specifications, design tokens, and documentation.
+   ```bash
+   sudo apt update
+   sudo apt install -y python3 python3-venv python3-pip build-essential cmake git curl
+   ```
+4. Create a Python environment and install the Qt dependencies:
 
-## Repository layout
+   ```bash
+   python3 -m venv ~/.venvs/prim
+   source ~/.venvs/prim/bin/activate
+   pip install --upgrade pip
+   pip install PySide6
+   ```
+5. Build or install llama.cpp so its server executable is available at:
+   ~/AM-Project-runtime/llama.cpp/build/bin/llama-server.
+6. Start PRIM with:
 
-```text
-apps/
-  android/       React Native Android application
-  linux/         reserved for a reviewed desktop source copy
-  windows/       reserved for a future Windows app
-docs/
-  architecture/  platform and runtime decisions
-  design/        PRIM interface specifications
-```
+   ```bash
+   python app/prim.py
+   ```
+7. In PRIM Settings, choose the AI Main Model and, when needed, the Projection Model (.gguf files). Model files and the llama.cpp runtime are **not included** in the source package.
 
-The existing Flutter interface prototype is preserved on the `backup/flutter-android-interface` branch while the Android implementation moves to React Native.
+**Linux package note:** the release is a portable source bundle, not a self-contained AppImage or DEB installer. The launcher in the source tree is configured for the original development machine; use the manual launch steps above on a different computer.
 
-## Development status
+## Android installation
 
-The Android React Native foundation is being prepared. Local inference, model management, persistent chat history, and vision support will be added in separate tested phases.
+1. Download app-debug.apk from the [Android release](https://github.com/Primflo/PrimAI/releases/tag/android-latest).
+2. Transfer the APK to your Android device and open it.
+3. If Android asks, allow installation from the file manager/browser you used.
+4. Open PRIM after installation.
 
-## Model files
+The APK is a debug/testing build, not a Play Store production release. You need access to this private GitHub repository to download it.
 
-Do not commit GGUF weights, projector files, or other large model binaries. During development, select a local model file on the device or use a documented model download source. Model licences must be checked independently of the app's code licence.
+## Platform details
+
+- **Linux:** Python, PySide6 and Qt WebEngine desktop application. Connects to a local llama.cpp server at 127.0.0.1:8080.
+- **Android:** React Native Android application with its own native inference integration and build workflow.
+- Platform-specific code remains separated. Linux changes do not modify the Android application.
+
+## Model files and privacy
+
+- Model weights (GGUF), projector files and llama.cpp binaries are not bundled.
+- Choose model files that your hardware can run and review each model's licence separately.
+- Local chat history, settings and runtime memory are stored on the device and are not included in release packages.
+
+## Source and build status
+
+- Linux source: [linux/](https://github.com/Primflo/PrimAI/tree/integration/android-linux/linux)
+- Android source: [apps/android/](https://github.com/Primflo/PrimAI/tree/integration/android-linux/apps/android)
+- Linux packaging workflow: [GitHub Actions](https://github.com/Primflo/PrimAI/actions/workflows/linux-package.yml)
+- Android APK workflow: [GitHub Actions](https://github.com/Primflo/PrimAI/actions/workflows/android-rn-apk.yml)
+
+The Linux and Android release assets are built separately. The Linux archive contains source code and installation instructions; the Android release contains the APK.
