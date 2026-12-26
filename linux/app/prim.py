@@ -1297,7 +1297,7 @@ class PrimWindow(QWidget):
                         event.globalPosition().toPoint()
                         - self.settings_panel.mapToGlobal(QPoint(0, 0))
                     )
-                    return True
+                    return False
             elif event.type() == QEvent.Type.MouseMove and self._settings_drag_offset is not None:
                 global_pos = event.globalPosition().toPoint()
                 new_pos = self.main_panel.mapFromGlobal(
