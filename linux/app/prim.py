@@ -7,6 +7,9 @@ from datetime import datetime
 import base64
 import mimetypes
 import urllib.request
+import subprocess
+import signal
+import time
 from pathlib import Path
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from threading import Thread, Event
@@ -25,6 +28,8 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 APP_DIR = Path(__file__).resolve().parent
 ORB_DIR = APP_DIR / "neural-orb"
 AI_URL = "http://127.0.0.1:8080/v1/chat/completions"
+MODEL_DIR = APP_DIR.parent / "models"
+LLAMA_SERVER_BIN = Path.home() / "AM-Project-runtime/llama.cpp/build/bin/llama-server"
 
 MEMORY_DIR = APP_DIR.parent / "memory"
 HISTORY_FILE = MEMORY_DIR / "am_history.json"
@@ -134,8 +139,6 @@ class ChatWorker(QThread):
                 "stream": True,
                 "chat_template_kwargs": {"enable_thinking": False}
             }
-            if self.model:
-                payload["model"] = self.model
             request = urllib.request.Request(
                 AI_URL,
                 data=json.dumps(payload).encode("utf-8"),
@@ -213,6 +216,7 @@ class PrimWindow(QWidget):
             saved_colors = {}
         self.reply_colors = {**default_colors, **saved_colors}
         self.selected_model = str(self.ui_settings.get("selected_model", ""))
+        self.model_server_pid_file = MEMORY_DIR / "llama-server.pid"
         self.important_color = self.reply_colors["important"]
         (MEMORY_DIR / "color_debug.log").open("a", encoding="utf-8").write(
             "LOAD " + str(self.settings_file.resolve()) + " " +
@@ -939,36 +943,106 @@ class PrimWindow(QWidget):
 
         self.refresh_session_list()
 
-    def open_settings(self):
-        model_names = []
+    def _model_files(self):
+        MODEL_DIR.mkdir(parents=True, exist_ok=True)
+        return sorted((p for p in MODEL_DIR.glob('*.gguf') if 'mmproj' not in p.name.lower() and p.is_file()), key=lambda p: p.name.lower())
+
+    def _managed_server_pid(self):
         try:
-            request = urllib.request.Request(
-                AI_URL.rsplit("/", 2)[0] + "/models",
-                headers={"Accept": "application/json"}
-            )
-            with urllib.request.urlopen(request, timeout=4) as response:
-                data = json.loads(response.read().decode("utf-8"))
-            model_names = [
-                str(item.get("id")) for item in data.get("data", [])
-                if isinstance(item, dict) and item.get("id")
-            ]
+            pid = int(self.model_server_pid_file.read_text(encoding='utf-8').strip())
+            cmdline = Path('/proc/' + str(pid) + '/cmdline').read_bytes().replace(bytes([0]), b' ').decode('utf-8', errors='ignore')
+            if 'llama-server' in cmdline and str(MODEL_DIR) in cmdline:
+                return pid
+        except (OSError, ValueError):
+            pass
+        return None
+
+    def _stop_managed_model_server(self):
+        pid = self._managed_server_pid()
+        if pid is None:
+            self.model_server_pid_file.unlink(missing_ok=True)
+            return
+        try:
+            os.kill(pid, signal.SIGTERM)
+            for _ in range(10):
+                if not Path('/proc/' + str(pid)).exists():
+                    break
+                time.sleep(0.5)
+            else:
+                os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except OSError as exc:
+            self.chat_output.appendPlainText('PRIM: Could not stop previous model server: ' + str(exc) + '\n')
+        self.model_server_pid_file.unlink(missing_ok=True)
+
+    def _start_model_server(self, model_path):
+        if not LLAMA_SERVER_BIN.is_file() or not os.access(LLAMA_SERVER_BIN, os.X_OK):
+            QMessageBox.warning(self, 'Model server not found', 'Could not find executable llama-server at:\n' + str(LLAMA_SERVER_BIN))
+            return False
+        if not model_path.is_file():
+            QMessageBox.warning(self, 'Model not found', 'Model file is missing:\n' + str(model_path))
+            return False
+        try:
+            with urllib.request.urlopen(AI_URL.rsplit('/', 2)[0] + '/models', timeout=1):
+                if self._managed_server_pid() is None:
+                    QMessageBox.warning(self, 'AI server already running', 'Another AI server is already using 127.0.0.1:8080. PRIM will not stop a server it did not start. Stop that server first, then choose the model again.')
+                    return False
         except Exception:
             pass
+        self._stop_managed_model_server()
+        command = [str(LLAMA_SERVER_BIN), '--model', str(model_path), '--host', '127.0.0.1', '--port', '8080', '-c', '8192', '-t', '4', '-tb', '4', '-b', '512', '-ub', '128', '--parallel', '1', '--jinja']
+        projectors = sorted(p for p in MODEL_DIR.glob('*.gguf') if 'mmproj' in p.name.lower())
+        if projectors:
+            command.extend(['--mmproj', str(projectors[0])])
+        MEMORY_DIR.mkdir(parents=True, exist_ok=True)
+        log_file = (MEMORY_DIR / 'llama-server.log').open('ab')
+        try:
+            process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log_file, stderr=subprocess.STDOUT, start_new_session=True)
+        except OSError as exc:
+            log_file.close()
+            QMessageBox.critical(self, 'Could not start model', str(exc))
+            return False
+        log_file.close()
+        self.model_server_pid_file.write_text(str(process.pid), encoding='utf-8')
+        self.chat_output.appendPlainText('PRIM: Starting model ' + model_path.name + '.\nServer log: ' + str(MEMORY_DIR / 'llama-server.log') + '\n')
+        return True
 
-        if not model_names:
-            model_names = [self.selected_model or "(server default)"]
-        current = self.selected_model if self.selected_model in model_names else model_names[0]
-        selected, accepted = QInputDialog.getItem(
-            self, "PRIM Settings", "AI model:", model_names,
-            model_names.index(current), False
-        )
-        if accepted:
-            self.selected_model = "" if selected == "(server default)" else selected
-            self.ui_settings["selected_model"] = self.selected_model
+    def start_saved_model(self):
+        models = self._model_files()
+        if not models:
+            self.chat_output.appendPlainText('PRIM: No GGUF models found in ' + str(MODEL_DIR) + '.\n')
+            return
+        selected = next((p for p in models if p.name == self.selected_model), None)
+        if selected is None:
+            selected = models[0]
+            self.selected_model = selected.name
+            self.ui_settings['selected_model'] = self.selected_model
             self.save_ui_settings()
-            self.chat_output.appendPlainText(
-                "PRIM: Model selection saved: " + (self.selected_model or "server default") + "\\n"
-            )
+        pid = self._managed_server_pid()
+        if pid is not None:
+            try:
+                cmdline = Path('/proc/' + str(pid) + '/cmdline').read_bytes().decode('utf-8', errors='ignore')
+                if str(selected) in cmdline:
+                    return
+            except OSError:
+                pass
+        self._start_model_server(selected)
+
+    def open_settings(self):
+        models = self._model_files()
+        if not models:
+            QMessageBox.information(self, 'PRIM Settings', 'No .gguf model files found in:\n' + str(MODEL_DIR))
+            return
+        model_names = [p.name for p in models]
+        current = self.selected_model if self.selected_model in model_names else model_names[0]
+        selected, accepted = QInputDialog.getItem(self, 'PRIM Settings', 'Choose local AI model:', model_names, model_names.index(current), False)
+        if accepted and selected:
+            self.selected_model = selected
+            self.ui_settings['selected_model'] = selected
+            self.save_ui_settings()
+            if self._start_model_server(MODEL_DIR / selected):
+                self.chat_output.appendPlainText('PRIM: Saved model selection: ' + selected + '\n')
 
     def toggle_sidebar(self):
         self.session_sidebar.setVisible(not self.session_sidebar.isVisible())
@@ -1379,6 +1453,7 @@ class PrimWindow(QWidget):
 
 app = QApplication(sys.argv)
 window = PrimWindow()
+window.start_saved_model()
 window.show()
 window.chat_input.setFocus()
 
