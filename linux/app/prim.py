@@ -1284,9 +1284,11 @@ class PrimWindow(QWidget):
         self.session_sidebar.setVisible(not self.session_sidebar.isVisible())
 
     def eventFilter(self, watched, event):
-        settings_drag_target = watched in (
-            self.settings_drag_header, self.settings_drag_title
-        )
+        settings_header = getattr(self, "settings_drag_header", None)
+        settings_title = getattr(self, "settings_drag_title", None)
+        settings_drag_target = (
+            watched is settings_header or watched is settings_title
+        ) and settings_header is not None and settings_title is not None
 
         if settings_drag_target:
             if event.type() == QEvent.Type.MouseButtonDblClick:
@@ -1315,7 +1317,7 @@ class PrimWindow(QWidget):
                 return True
 
         if event.type() == QEvent.Type.MouseButtonDblClick:
-            if watched is not self.neon_p:
+            if watched is not getattr(self, "neon_p", None):
                 self.toggle_maximize()
                 return True
 
